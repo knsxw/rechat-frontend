@@ -58,6 +58,10 @@ textarea {
   -webkit-tap-highlight-color: transparent;
 }
 .topbar {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  flex-shrink: 0;
   height: 88px;
   border-bottom: 1px solid #e9eee8;
   background: #fff;
@@ -141,6 +145,34 @@ textarea {
   background: #699644;
   border-radius: 50%;
   display: inline-block;
+}
+/* The conversation owns scrolling; navigation and composer stay in the shell. */
+.app.has-chat {
+  height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.has-chat .workspace {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+.has-chat .sidebar {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.chat-page > .chat-heading,
+.chat-page > .composer-wrap {
+  flex-shrink: 0;
+}
+.welcome-page > .composer-wrap {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  padding-top: 12px;
+  background: #f8faf7;
 }
 .workspace {
   display: flex;
@@ -495,6 +527,8 @@ textarea {
 }
 .chat-page {
   flex: 1;
+  min-height: 0;
+  overflow: hidden;
   min-width: 0;
   padding: 38px 50px 18px;
   display: flex;
@@ -534,7 +568,15 @@ textarea {
   display: flex;
   flex-direction: column;
   gap: 28px;
-  min-height: 340px;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior-y: contain;
+  scrollbar-gutter: stable;
+  scroll-padding-block: 24px;
+}
+.messages > * {
+  flex-shrink: 0;
 }
 .message {
   display: flex;
@@ -1047,12 +1089,10 @@ html[lang="th"] h1 {
   }
   .messages {
     gap: 22px;
-    min-height: 360px;
+    min-height: 0;
     padding: 24px 0;
   }
   .chat-page > .composer-wrap {
-    position: sticky;
-    bottom: 0;
     background: #f8faf7;
     padding-top: 12px;
     z-index: 2;

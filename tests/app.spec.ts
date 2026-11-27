@@ -140,3 +140,60 @@ test("mobile Thai layout and unsupported speech fallback", async ({ page }) => {
   await page.keyboard.press("Escape");
   await page.screenshot({ path: "test-results/mobile.png", fullPage: true });
 });
+
+for (const viewport of [
+  { width: 1440, height: 900 },
+  { width: 390, height: 844 },
+]) {
+  test(`only conversation scrolls at ${viewport.width}px`, async ({ page }) => {
+    await page.setViewportSize(viewport);
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.goto("/");
+    for (let i = 0; i < 6; i++) {
+      await page.locator("#question").fill(`What is RELY? ${i}`);
+      await page
+        .getByRole("button", { name: "Send question", exact: true })
+        .click();
+      await expect(
+        page.getByText("Sample answer", { exact: true }),
+      ).toHaveCount(i + 1);
+    }
+    const log = page.getByRole("log");
+    const header = page.locator(".topbar");
+    const composer = page.locator(".composer");
+    const before = {
+      header: await header.boundingBox(),
+      composer: await composer.boundingBox(),
+    };
+    expect(before.header!.y).toBe(0);
+    expect(before.composer!.y + before.composer!.height).toBeLessThanOrEqual(
+      viewport.height,
+    );
+    expect(await log.evaluate((el) => el.scrollHeight > el.clientHeight)).toBe(
+      true,
+    );
+    expect(await log.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
+    await log.evaluate((el) => el.scrollTo({ top: 0, behavior: "instant" }));
+    await log.hover();
+    await page.mouse.wheel(0, 250);
+    await expect
+      .poll(() => log.evaluate((el) => el.scrollTop))
+      .toBeGreaterThan(0);
+    expect(await header.boundingBox()).toEqual(before.header);
+    expect(await composer.boundingBox()).toEqual(before.composer);
+    expect(await page.evaluate(() => window.scrollY)).toBe(0);
+    expect(
+      await page.evaluate(() => document.documentElement.scrollHeight),
+    ).toBeLessThanOrEqual(viewport.height);
+    await page.screenshot({
+      path: `test-results/chat-scroll-${viewport.width}.png`,
+    });
+    if (viewport.width === 390) {
+      // Approximate the reduced viewport when a mobile keyboard is open.
+      await page.setViewportSize({ width: 390, height: 500 });
+      const field = await composer.boundingBox();
+      expect(field!.y + field!.height).toBeLessThanOrEqual(500);
+      expect(await log.evaluate((el) => el.clientHeight)).toBeGreaterThan(0);
+    }
+  });
+}

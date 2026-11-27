@@ -101,7 +101,13 @@ export default function App() {
     document.documentElement.lang = lang;
   }, [lang]);
   useEffect(() => {
-    end.current?.scrollIntoView({ behavior: "smooth", block: "end" });
+    const conversation = end.current?.parentElement;
+    conversation?.scrollTo({
+      top: conversation.scrollHeight,
+      behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches
+        ? "instant"
+        : "smooth",
+    });
   }, [messages, busy]);
   useEffect(() => () => clearTimeout(pending.current), []);
   const closeVoice = () => {
@@ -306,6 +312,7 @@ export default function App() {
               </div>
               <div
                 className="messages"
+                tabIndex={0}
                 role="log"
                 aria-live="polite"
                 aria-label={c.assistant}

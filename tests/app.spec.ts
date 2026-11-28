@@ -425,3 +425,91 @@ test("failed history saves are visible and can be retried", async ({
   const response = await page.request.get("/api/chats");
   expect((await response.json()).chats).toHaveLength(1);
 });
+
+test("opening history preserves order; only sending a message moves it first", async ({
+  page,
+}) => {
+  await page.goto("/");
+  const headers = { "X-Rechat-Request": "1" };
+  const registered = await page.request.post("/api/auth/register", {
+    headers,
+    data: {
+      email: `order-${Date.now()}@example.com`,
+      password: "history-test-password-123",
+    },
+  });
+  expect(registered.status()).toBe(201);
+  const ids = [
+    "11111111-1111-4111-8111-111111111111",
+    "22222222-2222-4222-8222-222222222222",
+  ];
+  for (const [index, id] of ids.entries()) {
+    const saved = await page.request.put(`/api/chats/${id}`, {
+      headers,
+      data: {
+        revision: 0,
+        messages: [
+          {
+            id: 1,
+            role: "user",
+            text: index === 0 ? "Older RELY chat" : "Newer ReConnect chat",
+          },
+          { id: 2, role: "assistant", text: "Sample response" },
+        ],
+      },
+    });
+    expect(saved.status()).toBe(201);
+  }
+  await page.reload();
+  const titles = page.locator(".history-row > button:first-child");
+  await expect(titles).toHaveText(["Newer ReConnect chat", "Older RELY chat"]);
+  const before = (await (await page.request.get(`/api/chats/${ids[0]}`)).json())
+    .chat;
+  const writes: string[] = [];
+  page.on("request", (request) => {
+    if (request.method() === "PUT" && request.url().includes("/api/chats/"))
+      writes.push(request.url());
+  });
+  await page
+    .getByRole("region", { name: "Saved chats" })
+    .getByRole("button", { name: "Older RELY chat", exact: true })
+    .click();
+  await expect(page.getByText("Sample answer", { exact: true })).toHaveCount(1);
+  await page.waitForLoadState("networkidle");
+  expect(writes).toHaveLength(0);
+  await expect(titles).toHaveText(["Newer ReConnect chat", "Older RELY chat"]);
+  const after = (await (await page.request.get(`/api/chats/${ids[0]}`)).json())
+    .chat;
+  expect(after.revision).toBe(before.revision);
+  expect(after.updated).toBe(before.updated);
+  await page.getByRole("button", { name: "Helpful", exact: true }).click();
+  await expect
+    .poll(
+      async () =>
+        (await (await page.request.get(`/api/chats/${ids[0]}`)).json()).chat
+          .messages[1].feedback,
+    )
+    .toBe(true);
+  await expect(titles).toHaveText(["Newer ReConnect chat", "Older RELY chat"]);
+  await page.locator("#question").fill("Tell me more about RELY");
+  await page
+    .getByRole("button", { name: "Send question", exact: true })
+    .click();
+  await expect(page.getByText("Sample answer", { exact: true })).toHaveCount(2);
+  await expect(titles).toHaveText(["Older RELY chat", "Newer ReConnect chat"]);
+  await expect
+    .poll(
+      async () =>
+        (await (await page.request.get(`/api/chats/${ids[0]}`)).json()).chat
+          .messages.length,
+    )
+    .toBe(4);
+  await page.reload();
+  await expect(titles).toHaveText(["Older RELY chat", "Newer ReConnect chat"]);
+  await page
+    .getByRole("region", { name: "Saved chats" })
+    .getByRole("button", { name: "Newer ReConnect chat", exact: true })
+    .click();
+  await page.waitForLoadState("networkidle");
+  await expect(titles).toHaveText(["Older RELY chat", "Newer ReConnect chat"]);
+});

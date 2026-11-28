@@ -108,6 +108,7 @@ export default function App() {
   const [history, setHistory] = useState<SavedChat[]>([]);
   const saveQueue = useRef<Promise<void>>(Promise.resolve());
   const revisions = useRef(new Map<string, number>());
+  const savedSnapshots = useRef(new Map<string, string>());
   const accountRef = useRef("");
   const [chatId, setChatId] = useState<string>(() => crypto.randomUUID());
   const [saveError, setSaveError] = useState("");
@@ -206,10 +207,16 @@ export default function App() {
     const owner = account;
     const snapshot = messages;
     const id = chatId;
+    const serialized = JSON.stringify(snapshot);
+    if (savedSnapshots.current.get(id) === serialized) return;
     setSaving((n) => n + 1);
     saveQueue.current = saveQueue.current
       .then(async () => {
-        if (accountRef.current !== owner) return;
+        if (
+          accountRef.current !== owner ||
+          savedSnapshots.current.get(id) === serialized
+        )
+          return;
         try {
           const result = await api<{ chat: SavedChat }>(`/chats/${id}`, {
             method: "PUT",
@@ -219,6 +226,7 @@ export default function App() {
             }),
           });
           revisions.current.set(id, result.chat.revision);
+          savedSnapshots.current.set(id, serialized);
           if (accountRef.current === owner) {
             setHistory((h) =>
               [result.chat, ...h.filter((c) => c.id !== id)].sort(
@@ -283,6 +291,7 @@ export default function App() {
       setAccount("");
       setHistory([]);
       revisions.current.clear();
+      savedSnapshots.current.clear();
       setAccountDialog(false);
       newChat();
     } catch (error) {
@@ -303,6 +312,7 @@ export default function App() {
       );
       newChat();
       revisions.current.set(chat.id, result.chat.revision);
+      savedSnapshots.current.set(chat.id, JSON.stringify(result.chat.messages));
       setChatId(chat.id);
       setMessages(result.chat.messages);
       serial.current = Math.max(0, ...result.chat.messages.map((m) => m.id));
@@ -329,6 +339,7 @@ export default function App() {
       await api<void>(`/chats/${id}`, { method: "DELETE" });
       setHistory((h) => h.filter((c) => c.id !== id));
       revisions.current.delete(id);
+      savedSnapshots.current.delete(id);
       setDeleteTarget(null);
       if (id === chatId) newChat();
     } catch (error) {

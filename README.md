@@ -41,3 +41,13 @@ npm test
 Tests use the locally installed Google Chrome at the path in `playwright.config.ts`. On another machine remove `executablePath` and run `npx playwright install chromium`.
 
 Speech API reference: https://developer.mozilla.org/en-US/docs/Web/API/SpeechRecognition
+
+## Appearance and demo accounts
+
+- Use the sun/moon button for light or dark mode. The initial theme follows the device preference; your choice is stored locally.
+- Use **Aa** to adjust reading text from 14–24 px in 1 px steps, or reset to 16 px.
+- Guests can chat without signing in. Guest conversations are held in memory and disappear on refresh.
+- **Sign in** uses an email label for a browser-only demo profile, without passwords or identity verification. Signing in saves the current conversation and subsequent messages automatically.
+- Saved conversations can be reopened or deleted from the sidebar. On mobile, open the menu to access history. Signing out clears the visible conversation but keeps saved history.
+- Profiles/history use localStorage; the active profile uses sessionStorage. This is not secure authentication: anyone using the browser can enter the same email to see that profile's history. No cross-device synchronization is provided; clearing browser storage removes saved chats. Use sample information for demonstrations. Production accounts require a backend, verified authentication, and server-side ownership checks.
+- Chat answers remain mock data; browser speech recognition is unchanged.

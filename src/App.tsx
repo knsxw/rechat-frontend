@@ -19,6 +19,11 @@ import {
   Users,
   Globe2,
   Menu,
+  Sun,
+  Moon,
+  Minus,
+  UserRound,
+  Trash2,
 } from "lucide-react";
 import { copy, services, mockAnswer, type Lang, type Topic } from "./data";
 import { useSpeech } from "./useSpeech";
@@ -79,9 +84,61 @@ function Modal({
     </dialog>
   );
 }
+type SavedChat = {
+  id: string;
+  title: string;
+  messages: Message[];
+  updated: number;
+};
+const HISTORY_KEY = "rechat-demo-history-v1";
+function readHistory(email: string): SavedChat[] {
+  try {
+    return JSON.parse(localStorage.getItem(HISTORY_KEY) || "{}")[email] || [];
+  } catch {
+    return [];
+  }
+}
 export default function App() {
+  const [account, setAccount] = useState(() => {
+    try {
+      return sessionStorage.getItem("rechat-demo-account") || "";
+    } catch {
+      return "";
+    }
+  });
+  const [accountDialog, setAccountDialog] = useState(false);
+  const [email, setEmail] = useState("");
+  const [history, setHistory] = useState<SavedChat[]>(() => {
+    try {
+      return readHistory(sessionStorage.getItem("rechat-demo-account") || "");
+    } catch {
+      return [];
+    }
+  });
+  const [chatId, setChatId] = useState<string>(() => crypto.randomUUID());
+  const [saveError, setSaveError] = useState("");
+
   const [lang, setLang] = useState<Lang>("en"),
-    [large, setLarge] = useState(false),
+    [textSize, setTextSize] = useState(() => {
+      try {
+        return Math.max(
+          14,
+          Math.min(24, Number(localStorage.getItem("rechat-text-size")) || 16),
+        );
+      } catch {
+        return 16;
+      }
+    }),
+    [settings, setSettings] = useState(false),
+    [theme, setTheme] = useState<"light" | "dark">(() => {
+      try {
+        const saved = localStorage.getItem("rechat-theme");
+        if (saved === "light" || saved === "dark") return saved;
+      } catch {}
+      return window.matchMedia("(prefers-color-scheme: dark)").matches
+        ? "dark"
+        : "light";
+    }),
     [messages, setMessages] = useState<Message[]>([]),
     [draft, setDraft] = useState(""),
     [busy, setBusy] = useState(false),
@@ -98,6 +155,14 @@ export default function App() {
     serial = useRef(0),
     busyRef = useRef(false);
   useEffect(() => {
+    document.documentElement.dataset.theme = theme;
+    document.documentElement.style.setProperty("--body", `${textSize}px`);
+    try {
+      localStorage.setItem("rechat-theme", theme);
+      localStorage.setItem("rechat-text-size", String(textSize));
+    } catch {}
+  }, [theme, textSize]);
+  useEffect(() => {
     document.documentElement.lang = lang;
   }, [lang]);
   useEffect(() => {
@@ -110,6 +175,74 @@ export default function App() {
     });
   }, [messages, busy]);
   useEffect(() => () => clearTimeout(pending.current), []);
+  useEffect(() => {
+    if (!account || !messages.length) return;
+    const entry = {
+      id: chatId,
+      title:
+        messages.find((m) => m.role === "user")?.text.slice(0, 65) ||
+        "Conversation",
+      messages,
+      updated: Date.now(),
+    };
+    try {
+      const all = JSON.parse(localStorage.getItem(HISTORY_KEY) || "{}");
+      const next = [
+        entry,
+        ...readHistory(account).filter((c) => c.id !== chatId),
+      ];
+      all[account] = next;
+      localStorage.setItem(HISTORY_KEY, JSON.stringify(all));
+      setHistory(next);
+      setSaveError("");
+    } catch {
+      setSaveError(
+        lang === "en"
+          ? "Unable to save on this browser. Check available storage and try again."
+          : "บันทึกไม่ได้ กรุณาตรวจสอบพื้นที่จัดเก็บของเบราว์เซอร์",
+      );
+    }
+  }, [account, messages, chatId, lang]);
+  function signIn() {
+    const normalized = email.trim().toLowerCase();
+    try {
+      sessionStorage.setItem("rechat-demo-account", normalized);
+    } catch {
+      setSaveError("Browser storage is unavailable.");
+      return;
+    }
+    setHistory(readHistory(normalized));
+    setAccount(normalized);
+    setAccountDialog(false);
+    setEmail("");
+  }
+  function signOut() {
+    try {
+      sessionStorage.removeItem("rechat-demo-account");
+    } catch {}
+    setAccount("");
+    setHistory([]);
+    setAccountDialog(false);
+    newChat();
+  }
+  function openChat(chat: SavedChat) {
+    newChat();
+    setChatId(chat.id);
+    setMessages(chat.messages);
+    serial.current = Math.max(0, ...chat.messages.map((m) => m.id));
+  }
+  function deleteChat(id: string) {
+    try {
+      const all = JSON.parse(localStorage.getItem(HISTORY_KEY) || "{}");
+      const next = readHistory(account).filter((c) => c.id !== id);
+      all[account] = next;
+      localStorage.setItem(HISTORY_KEY, JSON.stringify(all));
+      setHistory(next);
+      if (id === chatId) newChat();
+    } catch {
+      setSaveError("Unable to delete this conversation from browser storage.");
+    }
+  }
   const closeVoice = () => {
     speech.cancel();
     setVoice(false);
@@ -119,6 +252,8 @@ export default function App() {
     busyRef.current = false;
     setBusy(false);
     setMessages([]);
+    setChatId(crypto.randomUUID());
+    setSaveError("");
     setDraft("");
     setMenu(false);
     setSendError("");
@@ -159,9 +294,7 @@ export default function App() {
   const active = ["requesting", "listening", "stopping"].includes(speech.state);
   const voiceError = c[speech.error as keyof typeof c] || c.generic;
   return (
-    <div
-      className={`app ${large ? "large-text" : ""} ${messages.length ? "has-chat" : ""}`}
-    >
+    <div className={`app ${messages.length || account ? "has-chat" : ""}`}>
       <header className="topbar">
         <button className="brand" onClick={newChat} aria-label="REChat home">
           <span className="brand-mark">RE</span>
@@ -185,13 +318,39 @@ export default function App() {
           </button>
           <button
             className="quiet-button text-size"
-            onClick={() => setLarge((v) => !v)}
-            aria-pressed={large}
+            onClick={() => setSettings(true)}
+            aria-haspopup="dialog"
             aria-label={c.textSize}
           >
             Aa<span>{c.textSize}</span>
           </button>
-          {messages.length > 0 && (
+          <button
+            className="quiet-button theme-toggle"
+            onClick={() => setTheme((t) => (t === "light" ? "dark" : "light"))}
+            aria-label={
+              theme === "light" ? "Switch to dark mode" : "Switch to light mode"
+            }
+            title={theme === "light" ? "Dark mode" : "Light mode"}
+          >
+            {theme === "light" ? <Moon size={18} /> : <Sun size={18} />}
+          </button>
+          <button
+            className="quiet-button account-button"
+            onClick={() => setAccountDialog(true)}
+            aria-label={account ? "Account" : "Sign in"}
+          >
+            <UserRound size={18} />
+            <span>
+              {account
+                ? lang === "en"
+                  ? "Account"
+                  : "บัญชี"
+                : lang === "en"
+                  ? "Sign in"
+                  : "เข้าสู่ระบบ"}
+            </span>
+          </button>
+          {(messages.length > 0 || !!account) && (
             <button
               className="icon-button mobile-menu"
               onClick={() => setMenu((v) => !v)}
@@ -204,7 +363,7 @@ export default function App() {
         </div>
       </header>
       <div className="workspace">
-        {messages.length > 0 && (
+        {(messages.length > 0 || !!account) && (
           <aside className={menu ? "sidebar open" : "sidebar"}>
             <button className="primary new-chat" onClick={newChat}>
               <Plus size={20} />
@@ -223,6 +382,70 @@ export default function App() {
                 <ArrowUpRight size={16} />
               </button>
             ))}
+            <section className="chat-history" aria-label="Saved chats">
+              <p className="eyebrow">
+                {lang === "en" ? "SAVED CHATS" : "ประวัติการสนทนา"}
+              </p>
+              {account ? (
+                <>
+                  <p className="history-note">
+                    {lang === "en"
+                      ? "Saved on this browser only"
+                      : "บันทึกเฉพาะเบราว์เซอร์นี้"}
+                  </p>
+                  {history.length ? (
+                    history.map((chat) => (
+                      <div
+                        className={`history-row ${chat.id === chatId ? "selected" : ""}`}
+                        key={chat.id}
+                      >
+                        <button
+                          onClick={() => openChat(chat)}
+                          title={chat.title}
+                        >
+                          {chat.title}
+                        </button>
+                        <button
+                          aria-label={`Delete ${chat.title}`}
+                          onClick={() => {
+                            if (
+                              window.confirm(
+                                lang === "en"
+                                  ? "Delete this saved conversation?"
+                                  : "ลบการสนทนานี้หรือไม่?",
+                              )
+                            )
+                              deleteChat(chat.id);
+                          }}
+                        >
+                          <Trash2 size={15} />
+                        </button>
+                      </div>
+                    ))
+                  ) : (
+                    <p className="history-note">
+                      {lang === "en"
+                        ? "Your conversations will appear here."
+                        : "การสนทนาของคุณจะปรากฏที่นี่"}
+                    </p>
+                  )}
+                </>
+              ) : (
+                <>
+                  <p className="history-note">
+                    {lang === "en"
+                      ? "Chat freely. Sign in to keep your conversations."
+                      : "สนทนาได้ฟรี เข้าสู่ระบบเพื่อบันทึกประวัติ"}
+                  </p>
+                  <button
+                    className="secondary full"
+                    onClick={() => setAccountDialog(true)}
+                  >
+                    {lang === "en" ? "Sign in to save" : "เข้าสู่ระบบเพื่อบันทึก"}
+                  </button>
+                </>
+              )}
+            </section>
             <div className="sidebar-note">
               <ShieldCheck size={25} />
               <strong>{c.about}</strong>
@@ -402,6 +625,26 @@ export default function App() {
             </>
           )}
           <div className="composer-wrap">
+            <div className="save-status" role="status">
+              {saveError ? (
+                <span className="error">{saveError}</span>
+              ) : account ? (
+                <span>
+                  {lang === "en"
+                    ? "Demo account · Chats saved on this browser"
+                    : "บัญชีทดลอง · บันทึกแชทบนเบราว์เซอร์นี้"}
+                </span>
+              ) : (
+                <span>
+                  {lang === "en"
+                    ? "Free guest chat · History is not saved. "
+                    : "สนทนาแบบผู้เยี่ยมชม · ไม่บันทึกประวัติ "}
+                  <button onClick={() => setAccountDialog(true)}>
+                    {lang === "en" ? "Sign in to save" : "เข้าสู่ระบบเพื่อบันทึก"}
+                  </button>
+                </span>
+              )}
+            </div>
             {sendError && (
               <p className="error" role="alert">
                 {sendError}
@@ -478,6 +721,143 @@ export default function App() {
           )}
         </main>
       </div>
+      {accountDialog && (
+        <Modal
+          close={() => setAccountDialog(false)}
+          label={account ? "Account" : "Sign in"}
+        >
+          <span className="modal-symbol">
+            <UserRound />
+          </span>
+          <h2>
+            {account
+              ? lang === "en"
+                ? "Your demo account"
+                : "บัญชีทดลองของคุณ"
+              : lang === "en"
+                ? "Keep your conversations"
+                : "บันทึกการสนทนาของคุณ"}
+          </h2>
+          <p className="muted">
+            {lang === "en"
+              ? "Browser-only demo. No password or verified identity. Chats stay on this browser, do not sync across devices, and can be accessed by others using this browser. Clearing browser data removes them."
+              : "ระบบทดลองในเบราว์เซอร์ ไม่มีรหัสผ่านหรือการยืนยันตัวตน แชทไม่ซิงค์ข้ามอุปกรณ์ ผู้ใช้งานเบราว์เซอร์เดียวกันสามารถเข้าถึงได้ และจะหายไปเมื่อล้างข้อมูลเบราว์เซอร์"}
+          </p>
+          {account ? (
+            <>
+              <p className="account-email">{account}</p>
+              <p className="muted">
+                {lang === "en"
+                  ? "Signing out keeps saved chats on this browser."
+                  : "เมื่อออกจากระบบ แชทที่บันทึกไว้ยังคงอยู่บนเบราว์เซอร์นี้"}
+              </p>
+              <button className="primary full" onClick={signOut}>
+                {lang === "en" ? "Sign out" : "ออกจากระบบ"}
+              </button>
+            </>
+          ) : (
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                signIn();
+              }}
+            >
+              <label className="account-label" htmlFor="account-email">
+                {lang === "en"
+                  ? "Email for your demo profile"
+                  : "อีเมลสำหรับโปรไฟล์ทดลอง"}
+              </label>
+              <input
+                className="account-input"
+                id="account-email"
+                type="email"
+                autoComplete="email"
+                maxLength={254}
+                required
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="you@example.com"
+              />
+              <p className="muted">
+                {lang === "en"
+                  ? "Your current conversation will be saved when you continue."
+                  : "การสนทนาปัจจุบันจะถูกบันทึกเมื่อดำเนินการต่อ"}
+              </p>
+              <button className="primary full" type="submit">
+                {lang === "en"
+                  ? "Continue with demo account"
+                  : "ดำเนินการต่อด้วยบัญชีทดลอง"}
+              </button>
+              <button
+                className="text-button full"
+                type="button"
+                onClick={() => setAccountDialog(false)}
+              >
+                {lang === "en"
+                  ? "Keep chatting as a guest"
+                  : "สนทนาแบบผู้เยี่ยมชมต่อ"}
+              </button>
+            </form>
+          )}
+        </Modal>
+      )}
+      {settings && (
+        <Modal close={() => setSettings(false)} label={c.textSize}>
+          <span className="modal-symbol">Aa</span>
+          <h2>
+            {lang === "en"
+              ? "Make yourself comfortable"
+              : "ปรับการแสดงผลตามต้องการ"}
+          </h2>
+          <p className="muted">
+            {lang === "en"
+              ? "Choose a reading size that works for you. Your preference stays on this device."
+              : "เลือกขนาดตัวอักษรที่อ่านสบาย การตั้งค่าจะบันทึกไว้บนอุปกรณ์นี้"}
+          </p>
+          <label className="size-label" htmlFor="reading-size">
+            {c.textSize}
+            <output>{textSize}px</output>
+          </label>
+          <div className="size-controls">
+            <button
+              className="icon-button"
+              aria-label="Decrease text size"
+              disabled={textSize <= 14}
+              onClick={() => setTextSize((n) => n - 1)}
+            >
+              <Minus size={18} />
+            </button>
+            <input
+              id="reading-size"
+              type="range"
+              min="14"
+              max="24"
+              step="1"
+              value={textSize}
+              onChange={(e) => setTextSize(Number(e.target.value))}
+            />
+            <button
+              className="icon-button"
+              aria-label="Increase text size"
+              disabled={textSize >= 24}
+              onClick={() => setTextSize((n) => n + 1)}
+            >
+              <Plus size={18} />
+            </button>
+          </div>
+          <p className="reading-preview" style={{ fontSize: textSize }}>
+            {lang === "en"
+              ? "A little clarity. A lot of care. Ask about RE services at your own pace."
+              : "ข้อมูลที่เข้าใจง่าย พร้อมความใส่ใจ สอบถามบริการ RE ได้ตามสะดวก"}
+          </p>
+          <button className="secondary full" onClick={() => setTextSize(16)}>
+            {lang === "en" ? "Reset to default" : "คืนค่าเริ่มต้น"}
+          </button>
+          <button className="primary full" onClick={() => setSettings(false)}>
+            {lang === "en" ? "Done" : "เสร็จสิ้น"}
+          </button>
+        </Modal>
+      )}
       {source && (
         <Modal close={() => setSource(null)} label={c.sourceTitle}>
           <span className="modal-symbol">

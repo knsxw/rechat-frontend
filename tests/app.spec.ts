@@ -197,3 +197,77 @@ for (const viewport of [
     }
   });
 }
+
+test("dark mode and reading size persist across reloads", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Switch to dark mode" }).click();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+  await page.getByRole("button", { name: "Text size", exact: true }).click();
+  await page.getByRole("slider").fill("24");
+  await expect(page.locator("output")).toHaveText("24px");
+  await page.getByRole("button", { name: "Done", exact: true }).click();
+  await page.reload();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+  await page
+    .getByRole("button", { name: "What is RELY?", exact: true })
+    .click();
+  await expect(page.getByText("Sample answer", { exact: true })).toHaveCount(1);
+  await expect(page.locator(".assistant .message-content > p")).toHaveCSS(
+    "font-size",
+    "24px",
+  );
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  ).toBe(true);
+  await page.screenshot({ path: "test-results/dark-mobile.png" });
+});
+
+test("guests stay unsaved; demo sign in saves, restores and deletes history", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page
+    .getByRole("button", { name: "What is RELY?", exact: true })
+    .click();
+  await expect(page.getByText("Sample answer", { exact: true })).toHaveCount(1);
+  expect(
+    await page.evaluate(() => localStorage.getItem("rechat-demo-history-v1")),
+  ).toBeNull();
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  await page.getByLabel("Email for your demo profile").fill("demo@example.com");
+  await page
+    .getByRole("button", { name: "Continue with demo account" })
+    .click();
+  await expect(
+    page
+      .getByRole("region", { name: "Saved chats" })
+      .getByRole("button", { name: "What is RELY?", exact: true }),
+  ).toBeVisible();
+  await page.reload();
+  await page
+    .getByRole("region", { name: "Saved chats" })
+    .getByRole("button", { name: "What is RELY?", exact: true })
+    .click();
+  await expect(page.getByText("Sample answer", { exact: true })).toHaveCount(1);
+  await page.getByRole("button", { name: "Account", exact: true }).click();
+  await page.getByRole("button", { name: "Sign out", exact: true }).click();
+  await expect(
+    page.getByRole("button", { name: "Sign in", exact: true }),
+  ).toBeVisible();
+  await expect(page.getByText("Sample answer", { exact: true })).toHaveCount(0);
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  await page.getByLabel("Email for your demo profile").fill("demo@example.com");
+  await page
+    .getByRole("button", { name: "Continue with demo account" })
+    .click();
+  page.once("dialog", (dialog) => dialog.accept());
+  await page
+    .getByRole("button", { name: "Delete What is RELY?", exact: true })
+    .click();
+  await expect(
+    page.getByRole("button", { name: "Delete What is RELY?", exact: true }),
+  ).toHaveCount(0);
+});

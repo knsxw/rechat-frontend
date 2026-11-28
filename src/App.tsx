@@ -25,8 +25,9 @@ import {
   UserRound,
   Trash2,
 } from "lucide-react";
-import { copy, services, mockAnswer, type Lang, type Topic } from "./data";
+import { copy, services, type Lang, type Topic } from "./data";
 import { useSpeech } from "./useSpeech";
+import { api } from "./api";
 type Message = {
   id: number;
   role: "user" | "assistant";
@@ -87,34 +88,25 @@ function Modal({
 type SavedChat = {
   id: string;
   title: string;
-  messages: Message[];
   updated: number;
+  revision: number;
+  messages?: Message[];
 };
-const HISTORY_KEY = "rechat-demo-history-v1";
-function readHistory(email: string): SavedChat[] {
-  try {
-    return JSON.parse(localStorage.getItem(HISTORY_KEY) || "{}")[email] || [];
-  } catch {
-    return [];
-  }
-}
 export default function App() {
-  const [account, setAccount] = useState(() => {
-    try {
-      return sessionStorage.getItem("rechat-demo-account") || "";
-    } catch {
-      return "";
-    }
-  });
+  const [account, setAccount] = useState("");
+  const [sessionReady, setSessionReady] = useState(false);
   const [accountDialog, setAccountDialog] = useState(false);
   const [email, setEmail] = useState("");
-  const [history, setHistory] = useState<SavedChat[]>(() => {
-    try {
-      return readHistory(sessionStorage.getItem("rechat-demo-account") || "");
-    } catch {
-      return [];
-    }
-  });
+  const [password, setPassword] = useState("");
+  const [register, setRegister] = useState(false);
+  const [authBusy, setAuthBusy] = useState(false);
+  const [authError, setAuthError] = useState("");
+  const [saving, setSaving] = useState(0);
+  const [retrySave, setRetrySave] = useState(0);
+  const [history, setHistory] = useState<SavedChat[]>([]);
+  const saveQueue = useRef<Promise<void>>(Promise.resolve());
+  const revisions = useRef(new Map<string, number>());
+  const accountRef = useRef("");
   const [chatId, setChatId] = useState<string>(() => crypto.randomUUID());
   const [saveError, setSaveError] = useState("");
 
@@ -151,7 +143,7 @@ export default function App() {
     speech = useSpeech(),
     input = useRef<HTMLTextAreaElement>(null),
     end = useRef<HTMLDivElement>(null),
-    pending = useRef<ReturnType<typeof setTimeout> | undefined>(undefined),
+    pending = useRef<AbortController | null>(null),
     serial = useRef(0),
     busyRef = useRef(false);
   useEffect(() => {
@@ -174,73 +166,172 @@ export default function App() {
         : "smooth",
     });
   }, [messages, busy]);
-  useEffect(() => () => clearTimeout(pending.current), []);
+  useEffect(() => () => pending.current?.abort(), []);
+  useEffect(() => {
+    const controller = new AbortController();
+    (async () => {
+      try {
+        const result = await api<{ user: { email: string } | null }>(
+          "/auth/me",
+          { signal: controller.signal },
+        );
+        if (controller.signal.aborted) return;
+        if (result.user) {
+          const saved = await api<{ chats: SavedChat[] }>("/chats", {
+            signal: controller.signal,
+          });
+          if (controller.signal.aborted) return;
+          accountRef.current = result.user.email;
+          setAccount(result.user.email);
+          setHistory(saved.chats);
+          saved.chats.forEach((chat) =>
+            revisions.current.set(chat.id, chat.revision),
+          );
+        }
+      } catch {
+        if (!controller.signal.aborted)
+          setSaveError(
+            "Could not connect to the server. Please refresh or try signing in again.",
+          );
+      } finally {
+        if (!controller.signal.aborted) setSessionReady(true);
+      }
+    })();
+    return () => controller.abort();
+  }, []);
   useEffect(() => {
     if (!account || !messages.length) return;
-    const entry = {
-      id: chatId,
-      title:
-        messages.find((m) => m.role === "user")?.text.slice(0, 65) ||
-        "Conversation",
-      messages,
-      updated: Date.now(),
-    };
+    const owner = account;
+    const snapshot = messages;
+    const id = chatId;
+    setSaving((n) => n + 1);
+    saveQueue.current = saveQueue.current
+      .then(async () => {
+        if (accountRef.current !== owner) return;
+        try {
+          const result = await api<{ chat: SavedChat }>(`/chats/${id}`, {
+            method: "PUT",
+            body: JSON.stringify({
+              messages: snapshot,
+              revision: revisions.current.get(id) || 0,
+            }),
+          });
+          revisions.current.set(id, result.chat.revision);
+          if (accountRef.current === owner) {
+            setHistory((h) =>
+              [result.chat, ...h.filter((c) => c.id !== id)].sort(
+                (a, b) => b.updated - a.updated,
+              ),
+            );
+            setSaveError("");
+          }
+        } catch (error) {
+          if (accountRef.current === owner)
+            setSaveError(
+              `Chat not saved: ${error instanceof Error ? error.message : "Please try again."}`,
+            );
+        }
+      })
+      .finally(() => setSaving((n) => n - 1));
+  }, [account, messages, chatId, retrySave]);
+  async function signIn() {
+    setAuthBusy(true);
+    setAuthError("");
     try {
-      const all = JSON.parse(localStorage.getItem(HISTORY_KEY) || "{}");
-      const next = [
-        entry,
-        ...readHistory(account).filter((c) => c.id !== chatId),
-      ];
-      all[account] = next;
-      localStorage.setItem(HISTORY_KEY, JSON.stringify(all));
-      setHistory(next);
-      setSaveError("");
-    } catch {
-      setSaveError(
-        lang === "en"
-          ? "Unable to save on this browser. Check available storage and try again."
-          : "บันทึกไม่ได้ กรุณาตรวจสอบพื้นที่จัดเก็บของเบราว์เซอร์",
+      const result = await api<{ user: { email: string } }>(
+        register ? "/auth/register" : "/auth/login",
+        { method: "POST", body: JSON.stringify({ email, password }) },
       );
+      accountRef.current = result.user.email;
+      setAccount(result.user.email);
+      setAccountDialog(false);
+      setEmail("");
+      setPassword("");
+      setSaveError("");
+      const saved = await api<{ chats: SavedChat[] }>("/chats");
+      setHistory((h) =>
+        [
+          ...saved.chats,
+          ...h.filter((c) => !saved.chats.some((x) => x.id === c.id)),
+        ].sort((a, b) => b.updated - a.updated),
+      );
+      saved.chats.forEach((chat) =>
+        revisions.current.set(
+          chat.id,
+          Math.max(chat.revision, revisions.current.get(chat.id) || 0),
+        ),
+      );
+    } catch (error) {
+      const message =
+        error instanceof Error ? error.message : "Unable to sign in.";
+      if (accountRef.current)
+        setSaveError(`Unable to load saved chats: ${message}`);
+      else setAuthError(message);
+    } finally {
+      setAuthBusy(false);
     }
-  }, [account, messages, chatId, lang]);
-  function signIn() {
-    const normalized = email.trim().toLowerCase();
+  }
+  async function signOut() {
+    setAuthBusy(true);
+    setAuthError("");
     try {
-      sessionStorage.setItem("rechat-demo-account", normalized);
-    } catch {
-      setSaveError("Browser storage is unavailable.");
-      return;
+      await saveQueue.current;
+      await api<void>("/auth/logout", { method: "POST" });
+      accountRef.current = "";
+      setAccount("");
+      setHistory([]);
+      revisions.current.clear();
+      setAccountDialog(false);
+      newChat();
+    } catch (error) {
+      setAuthError(
+        error instanceof Error ? error.message : "Unable to sign out.",
+      );
+    } finally {
+      setAuthBusy(false);
     }
-    setHistory(readHistory(normalized));
-    setAccount(normalized);
-    setAccountDialog(false);
-    setEmail("");
   }
-  function signOut() {
+  async function openChat(chat: SavedChat) {
+    if (authBusy) return;
+    setAuthBusy(true);
     try {
-      sessionStorage.removeItem("rechat-demo-account");
-    } catch {}
-    setAccount("");
-    setHistory([]);
-    setAccountDialog(false);
-    newChat();
+      await saveQueue.current;
+      const result = await api<{ chat: SavedChat & { messages: Message[] } }>(
+        `/chats/${chat.id}`,
+      );
+      newChat();
+      revisions.current.set(chat.id, result.chat.revision);
+      setChatId(chat.id);
+      setMessages(result.chat.messages);
+      serial.current = Math.max(0, ...result.chat.messages.map((m) => m.id));
+    } catch (error) {
+      setSaveError(
+        error instanceof Error ? error.message : "Unable to open chat.",
+      );
+    } finally {
+      setAuthBusy(false);
+    }
   }
-  function openChat(chat: SavedChat) {
-    newChat();
-    setChatId(chat.id);
-    setMessages(chat.messages);
-    serial.current = Math.max(0, ...chat.messages.map((m) => m.id));
-  }
-  function deleteChat(id: string) {
+  async function deleteChat(id: string) {
+    setAuthBusy(true);
     try {
-      const all = JSON.parse(localStorage.getItem(HISTORY_KEY) || "{}");
-      const next = readHistory(account).filter((c) => c.id !== id);
-      all[account] = next;
-      localStorage.setItem(HISTORY_KEY, JSON.stringify(all));
-      setHistory(next);
+      // Cancel an in-flight answer before deleting the active conversation.
+      if (id === chatId) {
+        pending.current?.abort();
+        busyRef.current = false;
+        setBusy(false);
+      }
+      await saveQueue.current;
+      await api<void>(`/chats/${id}`, { method: "DELETE" });
+      setHistory((h) => h.filter((c) => c.id !== id));
+      revisions.current.delete(id);
       if (id === chatId) newChat();
-    } catch {
-      setSaveError("Unable to delete this conversation from browser storage.");
+    } catch (error) {
+      setSaveError(
+        error instanceof Error ? error.message : "Unable to delete chat.",
+      );
+    } finally {
+      setAuthBusy(false);
     }
   }
   const closeVoice = () => {
@@ -248,7 +339,7 @@ export default function App() {
     setVoice(false);
   };
   function newChat() {
-    clearTimeout(pending.current);
+    pending.current?.abort();
     busyRef.current = false;
     setBusy(false);
     setMessages([]);
@@ -260,32 +351,51 @@ export default function App() {
     closeVoice();
     input.current?.focus();
   }
-  function send(value = draft) {
+  async function send(value = draft) {
     const q = value.trim();
-    if (!q || busyRef.current) return;
+    if (!q || busyRef.current || authBusy) return;
+    const controller = new AbortController();
+    pending.current = controller;
     busyRef.current = true;
     setBusy(true);
     setSendError("");
     setDraft("");
     setMenu(false);
     const previous = [...messages].reverse().find((m) => m.topic)?.topic;
-    setMessages((m) => [...m, { id: ++serial.current, role: "user", text: q }]);
-    pending.current = setTimeout(() => {
-      try {
-        const answer = mockAnswer(q, lang, previous);
-        setMessages((m) => [
-          ...m,
-          { id: ++serial.current, role: "assistant", ...answer },
-        ]);
-      } catch {
-        setSendError(copy[lang].error);
-        setDraft(q);
-      } finally {
+    const messageId = ++serial.current;
+    setMessages((m) => [...m, { id: messageId, role: "user", text: q }]);
+    try {
+      const answer = await api<{ text: string; topic?: Topic }>("/answers", {
+        method: "POST",
+        signal: controller.signal,
+        body: JSON.stringify({
+          question: q,
+          language: lang,
+          previousTopic: previous,
+        }),
+      });
+      if (controller.signal.aborted) return;
+      setMessages((m) => [
+        ...m,
+        {
+          id: ++serial.current,
+          role: "assistant",
+          text: answer.text,
+          topic: answer.topic,
+        },
+      ]);
+    } catch (error) {
+      if (controller.signal.aborted) return;
+      setMessages((m) => m.filter((x) => x.id !== messageId));
+      setSendError(error instanceof Error ? error.message : copy[lang].error);
+      setDraft(q);
+    } finally {
+      if (pending.current === controller) {
         busyRef.current = false;
         setBusy(false);
         input.current?.focus();
       }
-    }, 700);
+    }
   }
   const question = (t: Topic) =>
     lang === "en"
@@ -296,7 +406,12 @@ export default function App() {
   return (
     <div className={`app ${messages.length || account ? "has-chat" : ""}`}>
       <header className="topbar">
-        <button className="brand" onClick={newChat} aria-label="REChat home">
+        <button
+          className="brand"
+          disabled={authBusy}
+          onClick={newChat}
+          aria-label="REChat home"
+        >
           <span className="brand-mark">RE</span>
           <span>
             RE<span className="brand-light">Chat</span>
@@ -365,7 +480,11 @@ export default function App() {
       <div className="workspace">
         {(messages.length > 0 || !!account) && (
           <aside className={menu ? "sidebar open" : "sidebar"}>
-            <button className="primary new-chat" onClick={newChat}>
+            <button
+              className="primary new-chat"
+              disabled={authBusy}
+              onClick={newChat}
+            >
               <Plus size={20} />
               {c.newChat}
             </button>
@@ -390,8 +509,8 @@ export default function App() {
                 <>
                   <p className="history-note">
                     {lang === "en"
-                      ? "Saved on this browser only"
-                      : "บันทึกเฉพาะเบราว์เซอร์นี้"}
+                      ? "Saved to your account"
+                      : "บันทึกไว้ในบัญชีของคุณ"}
                   </p>
                   {history.length ? (
                     history.map((chat) => (
@@ -400,12 +519,14 @@ export default function App() {
                         key={chat.id}
                       >
                         <button
+                          disabled={authBusy}
                           onClick={() => openChat(chat)}
                           title={chat.title}
                         >
                           {chat.title}
                         </button>
                         <button
+                          disabled={authBusy}
                           aria-label={`Delete ${chat.title}`}
                           onClick={() => {
                             if (
@@ -627,12 +748,26 @@ export default function App() {
           <div className="composer-wrap">
             <div className="save-status" role="status">
               {saveError ? (
-                <span className="error">{saveError}</span>
+                <span className="error">
+                  {saveError}{" "}
+                  {account && (
+                    <button
+                      onClick={() => setRetrySave((n) => n + 1)}
+                      disabled={saving > 0}
+                    >
+                      Retry save
+                    </button>
+                  )}
+                </span>
+              ) : !sessionReady ? (
+                <span>Connecting…</span>
+              ) : saving > 0 ? (
+                <span>{lang === "en" ? "Saving…" : "กำลังบันทึก…"}</span>
               ) : account ? (
                 <span>
                   {lang === "en"
-                    ? "Demo account · Chats saved on this browser"
-                    : "บัญชีทดลอง · บันทึกแชทบนเบราว์เซอร์นี้"}
+                    ? "Chat history saved to your account"
+                    : "บันทึกประวัติแชทไว้ในบัญชีของคุณ"}
                 </span>
               ) : (
                 <span>
@@ -723,7 +858,13 @@ export default function App() {
       </div>
       {accountDialog && (
         <Modal
-          close={() => setAccountDialog(false)}
+          close={() => {
+            if (!authBusy) {
+              setAccountDialog(false);
+              setPassword("");
+              setAuthError("");
+            }
+          }}
           label={account ? "Account" : "Sign in"}
         >
           <span className="modal-symbol">
@@ -732,40 +873,55 @@ export default function App() {
           <h2>
             {account
               ? lang === "en"
-                ? "Your demo account"
-                : "บัญชีทดลองของคุณ"
-              : lang === "en"
-                ? "Keep your conversations"
-                : "บันทึกการสนทนาของคุณ"}
+                ? "Your account"
+                : "บัญชีของคุณ"
+              : register
+                ? lang === "en"
+                  ? "Create your account"
+                  : "สร้างบัญชีของคุณ"
+                : lang === "en"
+                  ? "Welcome back"
+                  : "ยินดีต้อนรับกลับ"}
           </h2>
           <p className="muted">
             {lang === "en"
-              ? "Browser-only demo. No password or verified identity. Chats stay on this browser, do not sync across devices, and can be accessed by others using this browser. Clearing browser data removes them."
-              : "ระบบทดลองในเบราว์เซอร์ ไม่มีรหัสผ่านหรือการยืนยันตัวตน แชทไม่ซิงค์ข้ามอุปกรณ์ ผู้ใช้งานเบราว์เซอร์เดียวกันสามารถเข้าถึงได้ และจะหายไปเมื่อล้างข้อมูลเบราว์เซอร์"}
+              ? "Chat for free. Sign in to save your conversations and return to them on another device."
+              : "สนทนาได้ฟรี เข้าสู่ระบบเพื่อบันทึกและเปิดการสนทนาบนอุปกรณ์อื่น"}
           </p>
+          {authError && (
+            <p className="error" role="alert">
+              {authError}
+            </p>
+          )}
           {account ? (
             <>
               <p className="account-email">{account}</p>
               <p className="muted">
                 {lang === "en"
-                  ? "Signing out keeps saved chats on this browser."
-                  : "เมื่อออกจากระบบ แชทที่บันทึกไว้ยังคงอยู่บนเบราว์เซอร์นี้"}
+                  ? "Your saved chats stay in your account when you sign out."
+                  : "แชทที่บันทึกไว้จะอยู่ในบัญชีเมื่อออกจากระบบ"}
               </p>
-              <button className="primary full" onClick={signOut}>
-                {lang === "en" ? "Sign out" : "ออกจากระบบ"}
+              <button
+                className="primary full"
+                disabled={authBusy || busy}
+                onClick={signOut}
+              >
+                {authBusy
+                  ? "Please wait…"
+                  : lang === "en"
+                    ? "Sign out"
+                    : "ออกจากระบบ"}
               </button>
             </>
           ) : (
             <form
               onSubmit={(e) => {
                 e.preventDefault();
-                signIn();
+                void signIn();
               }}
             >
               <label className="account-label" htmlFor="account-email">
-                {lang === "en"
-                  ? "Email for your demo profile"
-                  : "อีเมลสำหรับโปรไฟล์ทดลอง"}
+                {lang === "en" ? "Email" : "อีเมล"}
               </label>
               <input
                 className="account-input"
@@ -776,22 +932,70 @@ export default function App() {
                 required
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
+                disabled={authBusy}
                 placeholder="you@example.com"
+              />
+              <label className="account-label" htmlFor="account-password">
+                {lang === "en" ? "Password" : "รหัสผ่าน"}
+              </label>
+              <input
+                className="account-input"
+                id="account-password"
+                type="password"
+                autoComplete={register ? "new-password" : "current-password"}
+                minLength={12}
+                maxLength={128}
+                required
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                disabled={authBusy}
               />
               <p className="muted">
                 {lang === "en"
-                  ? "Your current conversation will be saved when you continue."
-                  : "การสนทนาปัจจุบันจะถูกบันทึกเมื่อดำเนินการต่อ"}
+                  ? "Use 12–128 characters. Your current conversation will be saved after sign-in."
+                  : "ใช้รหัสผ่าน 12–128 ตัวอักษร การสนทนาปัจจุบันจะถูกบันทึกหลังเข้าสู่ระบบ"}
               </p>
-              <button className="primary full" type="submit">
-                {lang === "en"
-                  ? "Continue with demo account"
-                  : "ดำเนินการต่อด้วยบัญชีทดลอง"}
+              <button
+                className="primary full"
+                type="submit"
+                disabled={authBusy || !sessionReady}
+              >
+                {authBusy
+                  ? "Please wait…"
+                  : register
+                    ? lang === "en"
+                      ? "Create account"
+                      : "สร้างบัญชี"
+                    : lang === "en"
+                      ? "Sign in"
+                      : "เข้าสู่ระบบ"}
               </button>
               <button
                 className="text-button full"
                 type="button"
-                onClick={() => setAccountDialog(false)}
+                disabled={authBusy}
+                onClick={() => {
+                  setRegister((v) => !v);
+                  setAuthError("");
+                }}
+              >
+                {register
+                  ? lang === "en"
+                    ? "Already have an account? Sign in"
+                    : "มีบัญชีแล้ว? เข้าสู่ระบบ"
+                  : lang === "en"
+                    ? "New here? Create an account"
+                    : "ยังไม่มีบัญชี? สร้างบัญชี"}
+              </button>
+              <button
+                className="text-button full"
+                type="button"
+                disabled={authBusy}
+                onClick={() => {
+                  setAccountDialog(false);
+                  setPassword("");
+                  setAuthError("");
+                }}
               >
                 {lang === "en"
                   ? "Keep chatting as a guest"

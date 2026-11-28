@@ -225,22 +225,30 @@ test("dark mode and reading size persist across reloads", async ({ page }) => {
   await page.screenshot({ path: "test-results/dark-mobile.png" });
 });
 
-test("guests stay unsaved; demo sign in saves, restores and deletes history", async ({
+test("real accounts save guest chats and restore them in another browser session", async ({
   page,
+  browser,
 }) => {
+  const email = `student-${Date.now()}@example.com`;
+  const password = "a-private-test-password-123";
   await page.goto("/");
   await page
     .getByRole("button", { name: "What is RELY?", exact: true })
     .click();
   await expect(page.getByText("Sample answer", { exact: true })).toHaveCount(1);
-  expect(
-    await page.evaluate(() => localStorage.getItem("rechat-demo-history-v1")),
-  ).toBeNull();
+  expect((await page.request.get("/api/chats")).status()).toBe(401);
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
-  await page.getByLabel("Email for your demo profile").fill("demo@example.com");
   await page
-    .getByRole("button", { name: "Continue with demo account" })
+    .getByRole("button", { name: "New here? Create an account", exact: true })
     .click();
+  await page.getByLabel("Email", { exact: true }).fill(email);
+  await page.getByLabel("Password", { exact: true }).fill(password);
+  await page
+    .getByRole("button", { name: "Create account", exact: true })
+    .click();
+  await expect(page.locator(".save-status")).toHaveText(
+    "Chat history saved to your account",
+  );
   await expect(
     page
       .getByRole("region", { name: "Saved chats" })
@@ -252,22 +260,129 @@ test("guests stay unsaved; demo sign in saves, restores and deletes history", as
     .getByRole("button", { name: "What is RELY?", exact: true })
     .click();
   await expect(page.getByText("Sample answer", { exact: true })).toHaveCount(1);
+  await expect(page.locator(".save-status")).toHaveText(
+    "Chat history saved to your account",
+  );
+  await page.screenshot({ path: "test-results/account-desktop.png" });
   await page.getByRole("button", { name: "Account", exact: true }).click();
   await page.getByRole("button", { name: "Sign out", exact: true }).click();
   await expect(
     page.getByRole("button", { name: "Sign in", exact: true }),
   ).toBeVisible();
-  await expect(page.getByText("Sample answer", { exact: true })).toHaveCount(0);
+  expect((await page.request.get("/api/chats")).status()).toBe(401);
+  const context = await browser.newContext();
+  try {
+    const second = await context.newPage();
+    await second.goto("http://127.0.0.1:5181");
+    await second.getByRole("button", { name: "Sign in", exact: true }).click();
+    await second.getByLabel("Email", { exact: true }).fill(email);
+    await second
+      .getByLabel("Password", { exact: true })
+      .fill("incorrect-password-123");
+    await second
+      .getByRole("dialog")
+      .getByRole("button", { name: "Sign in", exact: true })
+      .click();
+    await expect(second.getByRole("alert")).toHaveText(
+      "Email or password is incorrect.",
+    );
+    await second.getByLabel("Password", { exact: true }).fill(password);
+    await second
+      .getByRole("dialog")
+      .getByRole("button", { name: "Sign in", exact: true })
+      .click();
+    await second
+      .getByRole("region", { name: "Saved chats" })
+      .getByRole("button", { name: "What is RELY?", exact: true })
+      .click();
+    await expect(
+      second.getByText("Sample answer", { exact: true }),
+    ).toHaveCount(1);
+    await expect(second.locator(".save-status")).toHaveText(
+      "Chat history saved to your account",
+    );
+    second.once("dialog", (dialog) => dialog.accept());
+    await second
+      .getByRole("button", { name: "Delete What is RELY?", exact: true })
+      .click();
+    await expect(
+      second.getByRole("button", { name: "Delete What is RELY?", exact: true }),
+    ).toHaveCount(0);
+    expect(
+      (await (await second.request.get("/api/chats")).json()).chats,
+    ).toHaveLength(0);
+  } finally {
+    await context.close();
+  }
+});
+
+test("answer failures preserve the question for retry", async ({ page }) => {
+  await page.goto("/");
+  await page.route("**/api/answers", (route) =>
+    route.fulfill({
+      status: 503,
+      contentType: "application/json",
+      body: JSON.stringify({
+        error: { code: "UNAVAILABLE", message: "Please try again shortly." },
+      }),
+    }),
+  );
+  await page.locator("#question").fill("What is RELY?");
+  await page
+    .getByRole("button", { name: "Send question", exact: true })
+    .click();
+  await expect(page.getByRole("alert")).toHaveText("Please try again shortly.");
+  await expect(page.locator("#question")).toHaveValue("What is RELY?");
+  await page.unroute("**/api/answers");
+  await page
+    .getByRole("button", { name: "Send question", exact: true })
+    .click();
+  await expect(page.getByText("Sample answer", { exact: true })).toHaveCount(1);
+});
+
+test("failed history saves are visible and can be retried", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page
+    .getByRole("button", { name: "What is RELY?", exact: true })
+    .click();
+  await expect(page.getByText("Sample answer", { exact: true })).toHaveCount(1);
+  await page.route("**/api/chats/*", (route) =>
+    route.request().method() === "PUT"
+      ? route.fulfill({
+          status: 503,
+          contentType: "application/json",
+          body: JSON.stringify({
+            error: {
+              code: "UNAVAILABLE",
+              message: "Storage temporarily unavailable.",
+            },
+          }),
+        })
+      : route.continue(),
+  );
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
-  await page.getByLabel("Email for your demo profile").fill("demo@example.com");
   await page
-    .getByRole("button", { name: "Continue with demo account" })
+    .getByRole("button", { name: "New here? Create an account", exact: true })
     .click();
-  page.once("dialog", (dialog) => dialog.accept());
   await page
-    .getByRole("button", { name: "Delete What is RELY?", exact: true })
+    .getByLabel("Email", { exact: true })
+    .fill(`retry-${Date.now()}@example.com`);
+  await page
+    .getByLabel("Password", { exact: true })
+    .fill("a-long-test-password-123");
+  await page
+    .getByRole("button", { name: "Create account", exact: true })
     .click();
-  await expect(
-    page.getByRole("button", { name: "Delete What is RELY?", exact: true }),
-  ).toHaveCount(0);
+  await expect(page.locator(".save-status")).toContainText(
+    "Chat not saved: Storage temporarily unavailable.",
+  );
+  await page.unroute("**/api/chats/*");
+  await page.getByRole("button", { name: "Retry save", exact: true }).click();
+  await expect(page.locator(".save-status")).toHaveText(
+    "Chat history saved to your account",
+  );
+  const response = await page.request.get("/api/chats");
+  expect((await response.json()).chats).toHaveLength(1);
 });

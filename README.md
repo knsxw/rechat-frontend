@@ -4,14 +4,14 @@ Responsive React + TypeScript frontend for the RE senior-services question-answe
 
 ## Run
 
-Node 18.17+ (Node 20/22 recommended).
+Node.js 24+ for the full stack. Start the sibling backend first (see below).
 
 ```sh
-npm install
+npm ci
 npm run dev
 ```
 
-Open the localhost URL printed by Vite. `npm run build` creates `dist`; `npm run preview` serves that build.
+Open the localhost URL printed by Vite. `npm run build` creates `dist`; `npm run preview` serves that build; use Docker for the complete built app with API routing.
 
 ## Microphone
 
@@ -23,9 +23,9 @@ Live audio must be manually checked on the target device: test English and Thai,
 
 ## Mock data
 
-`src/data.ts` contains illustrative RE service descriptions and deterministic topic matching. These are **mock answers**, not an AI model or verified current service information. Requests for prices, bookings, schedules, availability and service areas return a confirmation-needed fallback. No booking/payment actions exist. Feedback and conversation state live in memory and reset on refresh.
+`src/data.ts` contains illustrative RE service labels and source previews. Deterministic answer matching now runs in `../rechat-backend/src/answers.js`, accessed through `/api/answers`. These are sample answers, not an AI model or verified current service information. Pricing, booking, scheduling, availability and area questions return a confirmation-needed fallback. Signed-in chat snapshots include feedback; guest conversations stay in memory.
 
-Replace `mockAnswer` with an authenticated backend API when ready; keep provider secrets on the server. A server transcription integration would be needed for consistent cross-browser speech support.
+An LLM/knowledge-base integration can replace the backend answer provider later; provider secrets must remain on the server.
 
 ## Design
 
@@ -42,12 +42,32 @@ Tests use the locally installed Google Chrome at the path in `playwright.config.
 
 Speech API reference: https://developer.mozilla.org/en-US/docs/Web/API/SpeechRecognition
 
-## Appearance and demo accounts
+## Backend integration and accounts
 
-- Use the sun/moon button for light or dark mode. The initial theme follows the device preference; your choice is stored locally.
-- Use **Aa** to adjust reading text from 14–24 px in 1 px steps, or reset to 16 px.
-- Guests can chat without signing in. Guest conversations are held in memory and disappear on refresh.
-- **Sign in** uses an email label for a browser-only demo profile, without passwords or identity verification. Signing in saves the current conversation and subsequent messages automatically.
-- Saved conversations can be reopened or deleted from the sidebar. On mobile, open the menu to access history. Signing out clears the visible conversation but keeps saved history.
-- Profiles/history use localStorage; the active profile uses sessionStorage. This is not secure authentication: anyone using the browser can enter the same email to see that profile's history. No cross-device synchronization is provided; clearing browser storage removes saved chats. Use sample information for demonstrations. Production accounts require a backend, verified authentication, and server-side ownership checks.
-- Chat answers remain mock data; browser speech recognition is unchanged.
+Requires the sibling `../rechat-backend` project and Node.js 24+. Start the API with `npm start` in that folder, then run `npm run dev` here. The frontend calls same-origin `/api` routes; Vite proxies them to `http://127.0.0.1:3001`. Set `API_PROXY_TARGET` only when the backend runs elsewhere during development.
+
+- Guest questions use the backend sample-answer provider but are not saved.
+- Create an account with email and a 12–128 character password, or sign in to an existing account. The current conversation is saved after authentication.
+- Chat history is stored in the backend database and can be opened on another device connected to the same server. Reopen or delete conversations from the sidebar (mobile: open the menu).
+- Sessions use an HttpOnly cookie; account tokens/passwords are never stored in localStorage. Signing out clears the visible conversation and revokes the session.
+- Saves are serialized and show Saving / saved / error status. Retry failed saves after connectivity returns. A revision conflict requires reopening the conversation to load the server version before editing; this avoids silently overwriting another device's changes.
+- Old browser-only demo profiles/history are not imported or trusted as real accounts.
+- Email verification and password reset are not yet available. Answers remain labelled sample content; microphone transcription still uses the browser's speech service.
+
+## Appearance
+
+Use the sun/moon button for light/dark mode and **Aa** for reading sizes from 14–24 px. These preferences are stored on the device.
+
+## Docker
+
+The multi-stage Dockerfile builds the app and serves it with **Caddy**, which proxies `/api/*` to `backend:3001`. From `../rechat-backend`, run:
+
+```sh
+docker compose up --build -d
+```
+
+Open `http://localhost:8088`. Both repositories must remain siblings. The backend README documents persistent storage, configuration, HTTPS deployment, and API usage. The frontend Docker image expects a backend reachable as `backend` on its Docker network.
+
+## Integrated tests
+
+`npm test` starts separate Vite and backend servers on ports 5181/3002 with an in-memory database. It checks guest chat, actual account login/history across browser contexts, microphone states, appearance, fixed chat scrolling, and API failure recovery. Keep those test ports free; tests never use the development database.

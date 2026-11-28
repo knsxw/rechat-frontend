@@ -28,40 +28,6 @@ export const services = {
     },
   },
 };
-export type Answer = { text: string; topic?: Topic };
-export function mockAnswer(
-  question: string,
-  lang: Lang,
-  previous?: Topic,
-): Answer {
-  const q = question.toLowerCase();
-  if (
-    /price|cost|book|pay|available|schedule|where|area|ราคา|จอง|ชำระ|พื้นที่|ตาราง|ที่ไหน/.test(
-      q,
-    )
-  )
-    return {
-      text:
-        lang === "en"
-          ? "I don’t have confirmed pricing, schedules, or availability in this demo. Please check with the RE team for current details. I can explain what RELY and ReConnect are."
-          : "ข้อมูลตัวอย่างยังไม่มีราคา ตารางกิจกรรม หรือพื้นที่ให้บริการที่ยืนยันแล้ว กรุณาสอบถามทีม RE เพื่อรับข้อมูลล่าสุด ฉันสามารถอธิบายเกี่ยวกับ RELY และ ReConnect ได้",
-    };
-  const topic: Topic | undefined =
-    /reconnect|re connect|activity|activities|community|กิจกรรม|ชุมชน/.test(q)
-      ? "reconnect"
-      : /rely|transport|ride|care|รับส่ง|เดินทาง|ดูแล/.test(q)
-        ? "rely"
-        : /more|tell me|เพิ่มเติม/.test(q)
-          ? previous
-          : undefined;
-  if (topic) return { text: services[topic].answer[lang], topic };
-  return {
-    text:
-      lang === "en"
-        ? "I can help with information about RELY transportation and care, or ReConnect community activities. Which service would you like to learn about?"
-        : "ฉันช่วยให้ข้อมูลเกี่ยวกับ RELY บริการรับส่งและการดูแล หรือ ReConnect ชุมชนและกิจกรรมได้ คุณสนใจบริการใด?",
-  };
-}
 export const copy = {
   en: {
     tag: "A little clarity. A lot of care.",

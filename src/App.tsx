@@ -96,6 +96,8 @@ export default function App() {
   const [account, setAccount] = useState("");
   const [sessionReady, setSessionReady] = useState(false);
   const [accountDialog, setAccountDialog] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState<SavedChat | null>(null);
+  const [deleteError, setDeleteError] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [register, setRegister] = useState(false);
@@ -313,6 +315,8 @@ export default function App() {
     }
   }
   async function deleteChat(id: string) {
+    if (authBusy) return;
+    setDeleteError("");
     setAuthBusy(true);
     try {
       // Cancel an in-flight answer before deleting the active conversation.
@@ -325,10 +329,13 @@ export default function App() {
       await api<void>(`/chats/${id}`, { method: "DELETE" });
       setHistory((h) => h.filter((c) => c.id !== id));
       revisions.current.delete(id);
+      setDeleteTarget(null);
       if (id === chatId) newChat();
     } catch (error) {
-      setSaveError(
-        error instanceof Error ? error.message : "Unable to delete chat.",
+      setDeleteError(
+        error instanceof Error
+          ? error.message
+          : "Unable to delete chat. Please try again.",
       );
     } finally {
       setAuthBusy(false);
@@ -529,14 +536,8 @@ export default function App() {
                           disabled={authBusy}
                           aria-label={`Delete ${chat.title}`}
                           onClick={() => {
-                            if (
-                              window.confirm(
-                                lang === "en"
-                                  ? "Delete this saved conversation?"
-                                  : "ลบการสนทนานี้หรือไม่?",
-                              )
-                            )
-                              deleteChat(chat.id);
+                            setDeleteError("");
+                            setDeleteTarget(chat);
                           }}
                         >
                           <Trash2 size={15} />
@@ -856,6 +857,59 @@ export default function App() {
           )}
         </main>
       </div>
+      {deleteTarget && (
+        <Modal
+          label={lang === "en" ? "Delete conversation?" : "ลบการสนทนา?"}
+          close={() => {
+            if (!authBusy) {
+              setDeleteTarget(null);
+              setDeleteError("");
+            }
+          }}
+        >
+          <span className="modal-symbol delete-symbol">
+            <Trash2 size={26} />
+          </span>
+          <h2>{lang === "en" ? "Delete conversation?" : "ลบการสนทนา?"}</h2>
+          <p className="muted">
+            {lang === "en"
+              ? "This conversation will be permanently removed from your saved history. This cannot be undone."
+              : "การสนทนานี้จะถูกลบออกจากประวัติอย่างถาวร และไม่สามารถกู้คืนได้"}
+          </p>
+          <p className="delete-chat-title">{deleteTarget.title}</p>
+          {deleteError && (
+            <p className="error" role="alert">
+              {deleteError}
+            </p>
+          )}
+          <div className="delete-actions">
+            <button
+              className="secondary"
+              autoFocus
+              disabled={authBusy}
+              onClick={() => {
+                setDeleteTarget(null);
+                setDeleteError("");
+              }}
+            >
+              {lang === "en" ? "Cancel" : "ยกเลิก"}
+            </button>
+            <button
+              className="danger-button"
+              disabled={authBusy}
+              onClick={() => void deleteChat(deleteTarget.id)}
+            >
+              {authBusy
+                ? lang === "en"
+                  ? "Deleting…"
+                  : "กำลังลบ…"
+                : lang === "en"
+                  ? "Delete conversation"
+                  : "ลบการสนทนา"}
+            </button>
+          </div>
+        </Modal>
+      )}
       {accountDialog && (
         <Modal
           close={() => {

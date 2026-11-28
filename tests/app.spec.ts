@@ -301,9 +301,48 @@ test("real accounts save guest chats and restore them in another browser session
     await expect(second.locator(".save-status")).toHaveText(
       "Chat history saved to your account",
     );
-    second.once("dialog", (dialog) => dialog.accept());
     await second
       .getByRole("button", { name: "Delete What is RELY?", exact: true })
+      .click();
+    const confirmation = second.getByRole("dialog", {
+      name: "Delete conversation?",
+      exact: true,
+    });
+    await expect(confirmation).toBeVisible();
+    await confirmation
+      .getByRole("button", { name: "Cancel", exact: true })
+      .click();
+    await expect(
+      second.getByRole("button", { name: "Delete What is RELY?", exact: true }),
+    ).toBeVisible();
+    await second
+      .getByRole("button", { name: "Delete What is RELY?", exact: true })
+      .click();
+    await second.keyboard.press("Escape");
+    await expect(confirmation).toHaveCount(0);
+    await second
+      .getByRole("button", { name: "Delete What is RELY?", exact: true })
+      .click();
+    await second.route("**/api/chats/*", (route) =>
+      route.request().method() === "DELETE"
+        ? route.fulfill({
+            status: 503,
+            contentType: "application/json",
+            body: JSON.stringify({
+              error: { message: "Please retry deletion." },
+            }),
+          })
+        : route.continue(),
+    );
+    await confirmation
+      .getByRole("button", { name: "Delete conversation", exact: true })
+      .click();
+    await expect(confirmation.getByRole("alert")).toHaveText(
+      "Please retry deletion.",
+    );
+    await second.unroute("**/api/chats/*");
+    await confirmation
+      .getByRole("button", { name: "Delete conversation", exact: true })
       .click();
     await expect(
       second.getByRole("button", { name: "Delete What is RELY?", exact: true }),

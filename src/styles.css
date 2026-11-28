@@ -1371,4 +1371,62 @@ html[data-theme="dark"] .error {
   }
 }
 
-.sidebar > * { flex-shrink: 0; }
+.sidebar > * {
+  flex-shrink: 0;
+}
+
+/* Destructive confirmation uses the same modal and theme foundations. */
+.delete-symbol {
+  background: #fff0ec;
+  color: #a73b2d;
+}
+.delete-chat-title {
+  background: var(--soft);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 16px;
+  overflow-wrap: anywhere;
+  font-weight: 600;
+}
+.delete-actions {
+  display: flex;
+  gap: 12px;
+  margin-top: 24px;
+}
+.delete-actions > button {
+  flex: 1;
+}
+.danger-button {
+  border: 1px solid transparent;
+  border-radius: 12px;
+  padding: 13px 18px;
+  min-height: 50px;
+  font: inherit;
+  font-size: 14px;
+  background: #a73b2d;
+  color: white;
+  cursor: pointer;
+}
+.danger-button:hover {
+  background: #8b2f24;
+}
+.danger-button:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+html[data-theme="dark"] .delete-symbol {
+  background: #422a25;
+  color: #ffb4a4;
+}
+html[data-theme="dark"] .danger-button {
+  background: #f3a18e;
+  color: #301710;
+}
+html[data-theme="dark"] .danger-button:hover {
+  background: #ffb4a4;
+}
+@media (max-width: 400px) {
+  .delete-actions {
+    flex-direction: column;
+  }
+}

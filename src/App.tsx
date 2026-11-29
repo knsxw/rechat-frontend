@@ -28,12 +28,14 @@ import {
 import { copy, services, type Lang, type Topic } from "./data";
 import { useSpeech } from "./useSpeech";
 import { api } from "./api";
+type AnswerSource = { id: string; title: string; url: string; text: string };
 type Message = {
   id: number;
   role: "user" | "assistant";
   text: string;
   topic?: Topic;
   feedback?: boolean;
+  sources?: AnswerSource[];
 };
 function Modal({
   children,
@@ -139,7 +141,7 @@ export default function App() {
     [busy, setBusy] = useState(false),
     [voice, setVoice] = useState(false),
     [spoken, setSpoken] = useState("en-US"),
-    [source, setSource] = useState<Topic | null>(null),
+    [source, setSource] = useState<Message | null>(null),
     [menu, setMenu] = useState(false),
     [sendError, setSendError] = useState("");
   const c = copy[lang],
@@ -383,7 +385,7 @@ export default function App() {
     const messageId = ++serial.current;
     setMessages((m) => [...m, { id: messageId, role: "user", text: q }]);
     try {
-      const answer = await api<{ text: string; topic?: Topic }>("/answers", {
+      const answer = await api<{ text: string; topic?: Topic; sources?: AnswerSource[] }>("/answers", {
         method: "POST",
         signal: controller.signal,
         body: JSON.stringify({
@@ -400,6 +402,7 @@ export default function App() {
           role: "assistant",
           text: answer.text,
           topic: answer.topic,
+          sources: answer.sources,
         },
       ]);
     } catch (error) {
@@ -685,18 +688,18 @@ export default function App() {
                         <div className="answer-label">
                           REChat
                           <span>
-                            {lang === "en" ? "Sample answer" : "คำตอบตัวอย่าง"}
+                            {m.sources?.length ? (lang === "en" ? "Approved information" : "ข้อมูลที่ยืนยันแล้ว") : (lang === "en" ? "RE assistant" : "ผู้ช่วย RE")}
                           </span>
                         </div>
                       )}
                       <p>{m.text}</p>
-                      {m.topic && (
+                      {(m.sources?.length || m.topic) && (
                         <button
                           className={`source-button ${m.topic}`}
-                          onClick={() => setSource(m.topic!)}
+                          onClick={() => setSource(m)}
                         >
                           <BookOpen size={17} />
-                          {services[m.topic].name} · {c.source}
+                          {m.topic ? services[m.topic].name : "RE"} · {c.source}
                           <ArrowUpRight size={16} />
                         </button>
                       )}
@@ -1136,9 +1139,11 @@ export default function App() {
             {lang === "en" ? "TRANSPARENCY" : "แหล่งข้อมูล"}
           </span>
           <h2>{c.sourceTitle}</h2>
-          <h3>{services[source].name}</h3>
-          <blockquote>{services[source].answer[lang]}</blockquote>
-          <p className="muted">{c.mockSource}</p>
+          {source.sources?.length ? source.sources.map(item => (
+            <div key={item.id}><h3>{item.title}</h3><blockquote>{item.text}</blockquote>
+              <a href={item.url} target="_blank" rel="noopener noreferrer">{item.id} · relyride.com ↗</a>
+            </div>
+          )) : <p className="muted">{lang === "en" ? "This older message has no approved source attached. Ask again for current approved information." : "ข้อความเก่านี้ไม่มีแหล่งข้อมูลที่ยืนยันแนบไว้ กรุณาถามใหม่เพื่อรับข้อมูลที่ยืนยันแล้ว"}</p>}
           <button className="primary full" onClick={() => setSource(null)}>
             <ArrowLeft size={18} />
             {lang === "en" ? "Back to conversation" : "กลับสู่การสนทนา"}

@@ -1,14 +1,21 @@
 import { test, expect } from "@playwright/test";
-test("mock service answers, source, feedback and reset", async ({ page }) => {
+test.beforeEach(async ({page}) => {
+ await page.route("**/api/answers", async route => {
+  const body=route.request().postDataJSON();
+  await route.fulfill({json:{text:body.language === "th" ? "RELY ให้บริการรถรับส่งส่วนตัวสำหรับผู้สูงอายุ พร้อมผู้ดูแล" : "RELY offers private transportation for older adults with caregiver support.",topic:"rely",mode:"approved",status:"answer",sources:[{id:"RELY-01",title:"Service overview",url:"https://relyride.com/",text:"RELY offers private transportation for older adults with caregiver support."}]}});
+ });
+});
+test("approved service answers, source, feedback and reset", async ({ page }) => {
   await page.goto("/");
   await page
     .getByRole("button", { name: "What is RELY?", exact: true })
     .click();
   await expect(
-    page.getByText("RELY provides premium transportation", { exact: false }),
+    page.getByText("RELY offers private transportation", { exact: false }),
   ).toBeVisible();
   await page.getByRole("button", { name: "RELY · View source" }).click();
   await expect(page.getByRole("dialog")).toBeVisible();
+  await expect(page.getByRole("link", {name:"RELY-01 · relyride.com ↗"})).toHaveAttribute("href", "https://relyride.com/");
   await page.getByRole("button", { name: "Back to conversation" }).click();
   await page.getByRole("button", { name: "Helpful", exact: true }).click();
   await expect(
@@ -74,12 +81,12 @@ test("voice transcription is reviewed before sending; cancel aborts", async ({
   await expect(page.getByLabel("Type or speak your question…")).toHaveValue(
     "What is RELY?",
   );
-  await expect(page.getByText("Sample answer", { exact: true })).toHaveCount(0);
+  await expect(page.locator(".answer-label")).toHaveCount(0);
   await page
     .getByRole("button", { name: "Send question", exact: true })
     .click();
   await expect(
-    page.getByText("RELY provides premium transportation", { exact: false }),
+    page.getByText("RELY offers private transportation", { exact: false }),
   ).toBeVisible();
   expect(await page.evaluate(() => (window as any).speechLog)).toContain(
     "th-TH",
@@ -155,7 +162,7 @@ for (const viewport of [
         .getByRole("button", { name: "Send question", exact: true })
         .click();
       await expect(
-        page.getByText("Sample answer", { exact: true }),
+        page.locator(".answer-label"),
       ).toHaveCount(i + 1);
     }
     const log = page.getByRole("log");
@@ -211,7 +218,7 @@ test("dark mode and reading size persist across reloads", async ({ page }) => {
   await page
     .getByRole("button", { name: "What is RELY?", exact: true })
     .click();
-  await expect(page.getByText("Sample answer", { exact: true })).toHaveCount(1);
+  await expect(page.locator(".answer-label")).toHaveCount(1);
   await expect(page.locator(".assistant .message-content > p")).toHaveCSS(
     "font-size",
     "24px",
@@ -235,7 +242,7 @@ test("real accounts save guest chats and restore them in another browser session
   await page
     .getByRole("button", { name: "What is RELY?", exact: true })
     .click();
-  await expect(page.getByText("Sample answer", { exact: true })).toHaveCount(1);
+  await expect(page.locator(".answer-label")).toHaveCount(1);
   expect((await page.request.get("/api/chats")).status()).toBe(401);
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
   await page
@@ -259,7 +266,7 @@ test("real accounts save guest chats and restore them in another browser session
     .getByRole("region", { name: "Saved chats" })
     .getByRole("button", { name: "What is RELY?", exact: true })
     .click();
-  await expect(page.getByText("Sample answer", { exact: true })).toHaveCount(1);
+  await expect(page.locator(".answer-label")).toHaveCount(1);
   await expect(page.locator(".save-status")).toHaveText(
     "Chat history saved to your account",
   );
@@ -296,7 +303,7 @@ test("real accounts save guest chats and restore them in another browser session
       .getByRole("button", { name: "What is RELY?", exact: true })
       .click();
     await expect(
-      second.getByText("Sample answer", { exact: true }),
+      second.locator(".answer-label"),
     ).toHaveCount(1);
     await expect(second.locator(".save-status")).toHaveText(
       "Chat history saved to your account",
@@ -376,7 +383,7 @@ test("answer failures preserve the question for retry", async ({ page }) => {
   await page
     .getByRole("button", { name: "Send question", exact: true })
     .click();
-  await expect(page.getByText("Sample answer", { exact: true })).toHaveCount(1);
+  await expect(page.locator(".answer-label")).toHaveCount(1);
 });
 
 test("failed history saves are visible and can be retried", async ({
@@ -386,7 +393,7 @@ test("failed history saves are visible and can be retried", async ({
   await page
     .getByRole("button", { name: "What is RELY?", exact: true })
     .click();
-  await expect(page.getByText("Sample answer", { exact: true })).toHaveCount(1);
+  await expect(page.locator(".answer-label")).toHaveCount(1);
   await page.route("**/api/chats/*", (route) =>
     route.request().method() === "PUT"
       ? route.fulfill({
@@ -474,7 +481,7 @@ test("opening history preserves order; only sending a message moves it first", a
     .getByRole("region", { name: "Saved chats" })
     .getByRole("button", { name: "Older RELY chat", exact: true })
     .click();
-  await expect(page.getByText("Sample answer", { exact: true })).toHaveCount(1);
+  await expect(page.locator(".answer-label")).toHaveCount(1);
   await page.waitForLoadState("networkidle");
   expect(writes).toHaveLength(0);
   await expect(titles).toHaveText(["Newer ReConnect chat", "Older RELY chat"]);
@@ -495,7 +502,7 @@ test("opening history preserves order; only sending a message moves it first", a
   await page
     .getByRole("button", { name: "Send question", exact: true })
     .click();
-  await expect(page.getByText("Sample answer", { exact: true })).toHaveCount(2);
+  await expect(page.locator(".answer-label")).toHaveCount(2);
   await expect(titles).toHaveText(["Older RELY chat", "Newer ReConnect chat"]);
   await expect
     .poll(
@@ -598,7 +605,7 @@ test("OpenAI recording uploads selected language and reviews before sending", as
   await page
     .getByRole("button", { name: "Send question", exact: true })
     .click();
-  await expect(page.getByText("Sample answer", { exact: true })).toHaveCount(1);
+  await expect(page.locator(".answer-label")).toHaveCount(1);
 });
 
 test("cancelling pending microphone permission releases a late stream without uploading", async ({

@@ -6,12 +6,8 @@ export const services = {
     en: "Transportation & care",
     th: "การเดินทางและการดูแล",
     description: {
-      en: "Understand premium transport and personal care support.",
+      en: "Learn about transport and caregiver assistance.",
       th: "เรียนรู้เกี่ยวกับบริการรับส่งและการดูแลส่วนตัว",
-    },
-    answer: {
-      en: "RELY provides premium transportation with personal care support. It is part of the RE Ecosystem’s services for older adults and their families.",
-      th: "RELY ให้บริการรับส่งระดับพรีเมียมพร้อมการดูแลส่วนตัว เป็นส่วนหนึ่งของบริการในระบบ RE สำหรับผู้สูงวัยและครอบครัว",
     },
   },
   reconnect: {
@@ -19,12 +15,8 @@ export const services = {
     en: "Community & activities",
     th: "ชุมชนและกิจกรรม",
     description: {
-      en: "Discover opportunities to connect, learn, and stay active.",
-      th: "ค้นพบโอกาสในการเข้าสังคม เรียนรู้ และร่วมกิจกรรม",
-    },
-    answer: {
-      en: "ReConnect brings people together through creative social activities. It focuses on connection, learning, and staying active in a welcoming community.",
-      th: "ReConnect เชื่อมโยงผู้คนผ่านกิจกรรมสร้างสรรค์และการเข้าสังคม เน้นการมีส่วนร่วม การเรียนรู้ และการใช้ชีวิตอย่างกระฉับกระเฉง",
+      en: "Detailed information is awaiting confirmation.",
+      th: "รายละเอียดอยู่ระหว่างรอการยืนยัน",
     },
   },
 };
@@ -48,8 +40,8 @@ export const copy = {
     source: "View source",
     sourceTitle: "Where this answer comes from",
     close: "Close",
-    demo: "Demo · Mock answers",
-    note: "Answers use sample RE information. Please avoid sharing personal details.",
+    demo: "RE service information",
+    note: "Answers use approved RE information. Questions are sent to OpenAI. Please avoid sharing personal details.",
     voiceTitle: "Ask with your voice",
     voiceIntro:
       "Speak in Thai or English, then review your words before sending.",
@@ -113,8 +105,8 @@ export const copy = {
     source: "ดูแหล่งข้อมูล",
     sourceTitle: "แหล่งข้อมูลของคำตอบ",
     close: "ปิด",
-    demo: "ตัวอย่าง · คำตอบจำลอง",
-    note: "คำตอบใช้ข้อมูลตัวอย่างของ RE กรุณาหลีกเลี่ยงการแชร์ข้อมูลส่วนตัว",
+    demo: "ข้อมูลบริการ RE",
+    note: "คำตอบใช้ข้อมูล RE ที่ยืนยันแล้ว คำถามจะส่งไปยัง OpenAI กรุณาหลีกเลี่ยงข้อมูลส่วนตัว",
     voiceTitle: "ถามด้วยเสียง",
     voiceIntro: "พูดเป็นภาษาไทยหรืออังกฤษ แล้วตรวจสอบข้อความก่อนส่ง",
     voicePrivacyOpenAI:

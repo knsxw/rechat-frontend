@@ -1,6 +1,6 @@
 # REChat frontend
 
-Responsive React + TypeScript frontend for the RE senior-services question-answering assistant. RELY green/lime branding, ReConnect accents, Thai/English UI, adjustable text size, sample answers with source previews, and real browser microphone transcription.
+Responsive React + TypeScript frontend for the RE senior-services question-answering assistant. RELY green/lime branding, ReConnect accents, Thai/English UI, adjustable text size, approved bilingual answers with source links, and real browser microphone transcription.
 
 ## Run
 
@@ -23,9 +23,9 @@ Uses `SpeechRecognition` / `webkitSpeechRecognition`, not a mock transcription o
 
 Live audio must be manually checked on the target device: test English and Thai, deny permission, disconnect the microphone, stop/cancel, and confirm the transcript. Automated tests use a fake browser speech implementation to verify UI lifecycle and error handling, and cannot prove live recognition accuracy.
 
-## Mock data
+## Approved knowledge answers
 
-`src/data.ts` contains illustrative RE service labels and source previews. Deterministic answer matching now runs in `../rechat-backend/src/answers.js`, accessed through `/api/answers`. These are sample answers, not an AI model or verified current service information. Pricing, booking, scheduling, availability and area questions return a confirmation-needed fallback. Signed-in chat snapshots include feedback; guest conversations stay in memory.
+`/api/answers` uses OpenAI to select relevant records from the eight approved knowledge entries. The backend returns their exact approved wording and canonical source links. Ten unapproved entries are excluded. Unknown, unrelated and action requests receive fixed safe responses. No booking or payment tools are connected. Browser tests mock model answers; backend tests cover selection validation. Signed-in snapshots include sources and feedback; guest conversations stay in memory.
 
 An LLM/knowledge-base integration can replace the backend answer provider later; provider secrets must remain on the server.
 
@@ -48,13 +48,13 @@ Speech API reference: https://developer.mozilla.org/en-US/docs/Web/API/SpeechRec
 
 Requires the sibling `../rechat-backend` project and Node.js 24+. Start the API with `npm start` in that folder, then run `npm run dev` here. The frontend calls same-origin `/api` routes; Vite proxies them to `http://127.0.0.1:3001`. Set `API_PROXY_TARGET` only when the backend runs elsewhere during development.
 
-- Guest questions use the backend sample-answer provider but are not saved.
+- Guest questions use the backend approved-knowledge provider but are not saved.
 - Create an account with email and a 12–128 character password, or sign in to an existing account. The current conversation is saved after authentication.
 - Chat history is stored in the backend database and can be opened on another device connected to the same server. Reopen or delete conversations from the sidebar (mobile: open the menu).
 - Sessions use an HttpOnly cookie; account tokens/passwords are never stored in localStorage. Signing out clears the visible conversation and revokes the session.
 - Saves are serialized and show Saving / saved / error status. Retry failed saves after connectivity returns. A revision conflict requires reopening the conversation to load the server version before editing; this avoids silently overwriting another device's changes.
 - Old browser-only demo profiles/history are not imported or trusted as real accounts.
-- Email verification and password reset are not yet available. Answers remain labelled sample content; microphone transcription uses OpenAI when configured, otherwise the browser's speech service.
+- Email verification and password reset are not yet available. Answers show approved source details when available; microphone transcription uses OpenAI when configured, otherwise the browser's speech service.
 
 ## Appearance
 

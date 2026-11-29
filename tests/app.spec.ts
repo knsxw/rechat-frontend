@@ -513,3 +513,141 @@ test("opening history preserves order; only sending a message moves it first", a
   await page.waitForLoadState("networkidle");
   await expect(titles).toHaveText(["Older RELY chat", "Newer ReConnect chat"]);
 });
+
+test("OpenAI recording uploads selected language and reviews before sending", async ({
+  page,
+}) => {
+  await page.route("**/api/transcriptions/config", (r) =>
+    r.fulfill({ json: { enabled: true, provider: "openai", maxSeconds: 60 } }),
+  );
+  let uploads = 0;
+  await page.route("**/api/transcriptions?*", (r) => {
+    uploads++;
+    expect(r.request().url()).toContain("language=th");
+    expect(r.request().headers()["content-type"]).toContain("audio/webm");
+    return r.fulfill({ json: { text: "RELY คืออะไร" } });
+  });
+  await page.addInitScript(() => {
+    (window as any).stoppedTracks = 0;
+    Object.defineProperty(navigator.mediaDevices, "getUserMedia", {
+      value: async () => ({
+        getTracks: () => [
+          {
+            stop: () => {
+              (window as any).stoppedTracks++;
+            },
+          },
+        ],
+      }),
+    });
+    class Recorder {
+      static isTypeSupported() {
+        return true;
+      }
+      state = "inactive";
+      mimeType = "audio/webm";
+      onstop: any;
+      ondataavailable: any;
+      onerror: any;
+      start() {
+        this.state = "recording";
+      }
+      stop() {
+        this.state = "inactive";
+        this.ondataavailable?.({
+          data: new Blob(["test recording"], { type: this.mimeType }),
+        });
+        this.onstop?.();
+      }
+    }
+    (window as any).MediaRecorder = Recorder;
+  });
+  await page.goto("/");
+  await page
+    .getByRole("button", { name: "Speak a question", exact: true })
+    .click();
+  await expect(
+    page.getByText("OpenAI · Transcribes after recording"),
+  ).toBeVisible();
+  await page.getByLabel("Spoken language").selectOption("th-TH");
+  await page
+    .getByRole("button", { name: "Start microphone", exact: true })
+    .click();
+  await page
+    .getByRole("button", { name: "Stop recording", exact: true })
+    .click();
+  await expect(page.locator("#transcript")).toHaveValue("RELY คืออะไร");
+  expect(uploads).toBe(1);
+  expect(
+    await page.evaluate(() => (window as any).stoppedTracks),
+  ).toBeGreaterThan(0);
+  await page.locator("#transcript").fill("What is RELY?");
+  await page
+    .getByRole("button", { name: "Use transcript", exact: true })
+    .click();
+  await expect(page.locator("#question")).toHaveValue("What is RELY?");
+  await expect(page.getByRole("log")).toHaveCount(0);
+  await page
+    .getByRole("button", { name: "Speak a question", exact: true })
+    .click();
+  await page
+    .getByRole("button", { name: "Start microphone", exact: true })
+    .click();
+  await page.getByRole("button", { name: "Close", exact: true }).click();
+  expect(uploads).toBe(1);
+  await page
+    .getByRole("button", { name: "Send question", exact: true })
+    .click();
+  await expect(page.getByText("Sample answer", { exact: true })).toHaveCount(1);
+});
+
+test("cancelling pending microphone permission releases a late stream without uploading", async ({
+  page,
+}) => {
+  await page.route("**/api/transcriptions/config", (r) =>
+    r.fulfill({ json: { enabled: true } }),
+  );
+  let uploads = 0;
+  await page.route("**/api/transcriptions?*", (r) => {
+    uploads++;
+    return r.abort();
+  });
+  await page.addInitScript(() => {
+    (window as any).lateTracksStopped = 0;
+    Object.defineProperty(navigator.mediaDevices, "getUserMedia", {
+      value: () =>
+        new Promise((resolve) => {
+          (window as any).grantMicrophone = () =>
+            resolve({
+              getTracks: () => [
+                {
+                  stop: () => {
+                    (window as any).lateTracksStopped++;
+                  },
+                },
+              ],
+            });
+        }),
+    });
+  });
+  await page.goto("/");
+  await page
+    .getByRole("button", { name: "Speak a question", exact: true })
+    .click();
+  await expect(
+    page.getByText("OpenAI · Transcribes after recording"),
+  ).toBeVisible();
+  await page
+    .getByRole("button", { name: "Start microphone", exact: true })
+    .click();
+  await expect(
+    page.getByText("Waiting for microphone permission…", { exact: true }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Cancel", exact: true }).click();
+  await page.evaluate(() => (window as any).grantMicrophone());
+  await expect
+    .poll(() => page.evaluate(() => (window as any).lateTracksStopped))
+    .toBe(1);
+  expect(uploads).toBe(0);
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+});

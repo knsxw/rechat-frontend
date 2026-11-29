@@ -1430,3 +1430,5 @@ html[data-theme="dark"] .danger-button:hover {
     flex-direction: column;
   }
 }
+
+.transcription-provider {display:block;margin-top:10px;font-size:12px;color:var(--muted);}

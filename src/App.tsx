@@ -1164,6 +1164,16 @@ export default function App() {
           </h2>
           <p className="muted">
             {speech.state === "review" ? c.reviewNote : c.voiceIntro}
+            <span className="transcription-provider">
+              {speech.provider === "openai"
+                ? "OpenAI · " +
+                  (lang === "en"
+                    ? "Transcribes after recording"
+                    : "ถอดเสียงหลังหยุดบันทึก")
+                : lang === "en"
+                  ? "Browser transcription"
+                  : "ถอดเสียงผ่านเบราว์เซอร์"}
+            </span>
           </p>
           {!active && speech.state !== "review" && (
             <label className="select-label">
@@ -1276,7 +1286,9 @@ export default function App() {
           </button>
           <p className="privacy-note">
             <Volume2 size={15} />
-            {c.voicePrivacy}
+            {speech.provider === "openai"
+              ? c.voicePrivacyOpenAI
+              : c.voicePrivacy}
           </p>
         </Modal>
       )}

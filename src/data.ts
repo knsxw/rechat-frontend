@@ -53,6 +53,13 @@ export const copy = {
     voiceTitle: "Ask with your voice",
     voiceIntro:
       "Speak in Thai or English, then review your words before sending.",
+    voicePrivacyOpenAI:
+      "Your recording is sent to OpenAI for transcription after you stop. REChat does not permanently store audio. Maximum 60 seconds.",
+    transcriptionUnavailable:
+      "Transcription is temporarily unavailable. Please try again or type your question.",
+    audioTooLarge: "Please record a shorter question (up to 60 seconds).",
+    voiceLimit:
+      "Voice transcription has reached its usage limit. Please try later or type your question.",
     voicePrivacy:
       "Your browser may send audio to its speech service for transcription. This app does not store audio.",
     start: "Start microphone",
@@ -110,6 +117,11 @@ export const copy = {
     note: "คำตอบใช้ข้อมูลตัวอย่างของ RE กรุณาหลีกเลี่ยงการแชร์ข้อมูลส่วนตัว",
     voiceTitle: "ถามด้วยเสียง",
     voiceIntro: "พูดเป็นภาษาไทยหรืออังกฤษ แล้วตรวจสอบข้อความก่อนส่ง",
+    voicePrivacyOpenAI:
+      "หลังหยุดบันทึก เสียงจะถูกส่งไปยัง OpenAI เพื่อถอดข้อความ REChat ไม่จัดเก็บเสียงถาวร บันทึกได้สูงสุด 60 วินาที",
+    transcriptionUnavailable: "บริการถอดเสียงไม่พร้อมใช้งาน กรุณาลองใหม่หรือพิมพ์คำถาม",
+    audioTooLarge: "กรุณาบันทึกคำถามให้สั้นลง (สูงสุด 60 วินาที)",
+    voiceLimit: "ถึงขีดจำกัดการถอดเสียงแล้ว กรุณาลองภายหลังหรือพิมพ์คำถาม",
     voicePrivacy: "เบราว์เซอร์อาจส่งเสียงไปยังบริการถอดเสียง แอปนี้ไม่จัดเก็บเสียงของคุณ",
     start: "เปิดไมโครโฟน",
     listening: "กำลังฟัง…",

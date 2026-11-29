@@ -15,6 +15,8 @@ Open the localhost URL printed by Vite. `npm run build` creates `dist`; `npm run
 
 ## Microphone
 
+When the backend has `OPENAI_API_KEY` configured, the app uses MediaRecorder to record audio and uploads it after Stop. The OpenAI transcript is reviewed before insertion into the message field. Recordings are limited to 60 seconds and cancelled on close/tab hiding. Audio is sent to OpenAI through the backend without permanent application storage. See [backend transcription setup](https://github.com/knsxw/rechat-backend/blob/main/docs/TRANSCRIPTION.md). Without a key, the browser mode below remains available.
+
 Click the microphone, select English or Thai, then Start microphone. Allow browser/OS microphone access. Stop recording, review/edit the transcript, and choose Use transcript. The text is inserted into the composer; sending is always a separate action. Cancellation discards the recording, and capture is aborted on modal close, tab hiding, or component unmount. Sessions stop at 60 seconds. Typed drafts are preserved.
 
 Uses `SpeechRecognition` / `webkitSpeechRecognition`, not a mock transcription or an audio file upload. Support varies by browser, OS, language and browser service availability. Use Chrome/Edge on localhost or HTTPS. Some implementations transmit audio to their speech service and need an internet connection; this frontend does not store audio or call an AI API. No API keys are required. Unsupported browsers and denied permissions have explicit fallback messages. Mobile LAN testing needs HTTPS; a plain HTTP IP address does not provide a secure context.
@@ -52,7 +54,7 @@ Requires the sibling `../rechat-backend` project and Node.js 24+. Start the API 
 - Sessions use an HttpOnly cookie; account tokens/passwords are never stored in localStorage. Signing out clears the visible conversation and revokes the session.
 - Saves are serialized and show Saving / saved / error status. Retry failed saves after connectivity returns. A revision conflict requires reopening the conversation to load the server version before editing; this avoids silently overwriting another device's changes.
 - Old browser-only demo profiles/history are not imported or trusted as real accounts.
-- Email verification and password reset are not yet available. Answers remain labelled sample content; microphone transcription still uses the browser's speech service.
+- Email verification and password reset are not yet available. Answers remain labelled sample content; microphone transcription uses OpenAI when configured, otherwise the browser's speech service.
 
 ## Appearance
 

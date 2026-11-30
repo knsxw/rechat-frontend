@@ -136,7 +136,7 @@ export default function App() {
     }),
     [messages, setMessages] = useState<Message[]>([]),
     [draft, setDraft] = useState(""),
-    [busy, setBusy] = useState(false),
+    [pendingQuestion, setPendingQuestion] = useState<Message | null>(null),
     [voice, setVoice] = useState(false),
     [spoken, setSpoken] = useState("en-US"),
     [source, setSource] = useState<Topic | null>(null),
@@ -147,8 +147,8 @@ export default function App() {
     input = useRef<HTMLTextAreaElement>(null),
     end = useRef<HTMLDivElement>(null),
     pending = useRef<AbortController | null>(null),
-    serial = useRef(0),
-    busyRef = useRef(false);
+    serial = useRef(0);
+  const busy = pendingQuestion !== null;
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
     document.documentElement.style.setProperty("--body", `${textSize}px`);
@@ -332,8 +332,8 @@ export default function App() {
       // Cancel an in-flight answer before deleting the active conversation.
       if (id === chatId) {
         pending.current?.abort();
-        busyRef.current = false;
-        setBusy(false);
+        pending.current = null;
+        setPendingQuestion(null);
       }
       await saveQueue.current;
       await api<void>(`/chats/${id}`, { method: "DELETE" });
@@ -358,8 +358,8 @@ export default function App() {
   };
   function newChat() {
     pending.current?.abort();
-    busyRef.current = false;
-    setBusy(false);
+    pending.current = null;
+    setPendingQuestion(null);
     setMessages([]);
     setChatId(crypto.randomUUID());
     setSaveError("");
@@ -371,17 +371,16 @@ export default function App() {
   }
   async function send(value = draft) {
     const q = value.trim();
-    if (!q || busyRef.current || authBusy) return;
+    if (!q || pending.current || authBusy) return;
     const controller = new AbortController();
+    const question: Message = { id: ++serial.current, role: "user", text: q };
     pending.current = controller;
-    busyRef.current = true;
-    setBusy(true);
+    // Show the question immediately, but save it only with a successful reply.
+    setPendingQuestion(question);
     setSendError("");
     setDraft("");
     setMenu(false);
     const previous = [...messages].reverse().find((m) => m.topic)?.topic;
-    const messageId = ++serial.current;
-    setMessages((m) => [...m, { id: messageId, role: "user", text: q }]);
     try {
       const answer = await api<{ text: string; topic?: Topic }>("/answers", {
         method: "POST",
@@ -393,24 +392,21 @@ export default function App() {
         }),
       });
       if (controller.signal.aborted) return;
-      setMessages((m) => [
-        ...m,
-        {
-          id: ++serial.current,
-          role: "assistant",
-          text: answer.text,
-          topic: answer.topic,
-        },
-      ]);
+      const reply: Message = {
+        id: ++serial.current,
+        role: "assistant",
+        text: answer.text,
+        topic: answer.topic,
+      };
+      setMessages((m) => [...m, question, reply]);
     } catch (error) {
       if (controller.signal.aborted) return;
-      setMessages((m) => m.filter((x) => x.id !== messageId));
       setSendError(error instanceof Error ? error.message : copy[lang].error);
       setDraft(q);
     } finally {
       if (pending.current === controller) {
-        busyRef.current = false;
-        setBusy(false);
+        pending.current = null;
+        setPendingQuestion(null);
         input.current?.focus();
       }
     }
@@ -421,8 +417,11 @@ export default function App() {
       : `${services[t].name} คืออะไร?`;
   const active = ["requesting", "listening", "stopping"].includes(speech.state);
   const voiceError = c[speech.error as keyof typeof c] || c.generic;
+  const visibleMessages = pendingQuestion
+    ? [...messages, pendingQuestion]
+    : messages;
   return (
-    <div className={`app ${messages.length || account ? "has-chat" : ""}`}>
+    <div className={`app ${visibleMessages.length || account ? "has-chat" : ""}`}>
       <header className="topbar">
         <button
           className="brand"
@@ -483,7 +482,7 @@ export default function App() {
                   : "เข้าสู่ระบบ"}
             </span>
           </button>
-          {(messages.length > 0 || !!account) && (
+          {(visibleMessages.length > 0 || !!account) && (
             <button
               className="icon-button mobile-menu"
               onClick={() => setMenu((v) => !v)}
@@ -496,7 +495,7 @@ export default function App() {
         </div>
       </header>
       <div className="workspace">
-        {(messages.length > 0 || !!account) && (
+        {(visibleMessages.length > 0 || !!account) && (
           <aside className={menu ? "sidebar open" : "sidebar"}>
             <button
               className="primary new-chat"
@@ -591,9 +590,9 @@ export default function App() {
         )}
         <main
           id="main-content"
-          className={messages.length ? "chat-page" : "welcome-page"}
+          className={visibleMessages.length ? "chat-page" : "welcome-page"}
         >
-          {!messages.length ? (
+          {!visibleMessages.length ? (
             <>
               <section className="hero">
                 <div className="hero-badge">
@@ -673,7 +672,7 @@ export default function App() {
                 aria-live="polite"
                 aria-label={c.assistant}
               >
-                {messages.map((m) => (
+                {visibleMessages.map((m) => (
                   <div className={`message ${m.role}`} key={m.id}>
                     {m.role === "assistant" && (
                       <span className="assistant-avatar">
@@ -856,7 +855,7 @@ export default function App() {
               <span className="character-count">{draft.length}/2000</span>
             </div>
           </div>
-          {!messages.length && (
+          {!visibleMessages.length && (
             <footer className="page-footer">
               <span>RE ECOSYSTEM</span>
               <span>

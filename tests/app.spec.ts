@@ -379,6 +379,74 @@ test("answer failures preserve the question for retry", async ({ page }) => {
   await expect(page.getByText("Sample answer", { exact: true })).toHaveCount(1);
 });
 
+test("signed-in history saves a question only with its reply", async ({
+  page,
+}) => {
+  const registration = await page.request.post("/api/auth/register", {
+    headers: { "X-Rechat-Request": "1" },
+    data: {
+      email: `answer-retry-${Date.now()}@example.com`,
+      password: "a-long-test-password-123",
+    },
+  });
+  expect(registration.status()).toBe(201);
+  await page.goto("/");
+  await expect(
+    page.getByRole("button", { name: "Account", exact: true }),
+  ).toBeVisible();
+
+  const savedRoles: string[][] = [];
+  page.on("request", (request) => {
+    if (request.method() !== "PUT" || !request.url().includes("/api/chats/"))
+      return;
+    const snapshot = request.postDataJSON() as { messages: { role: string }[] };
+    savedRoles.push(snapshot.messages.map((message) => message.role));
+  });
+  let failAnswer!: () => void;
+  const answerDelay = new Promise<void>((resolve) => {
+    failAnswer = resolve;
+  });
+  await page.route(
+    "**/api/answers",
+    async (route) => {
+      await answerDelay;
+      await route.fulfill({
+        status: 503,
+        json: { error: { message: "Please try again shortly." } },
+      });
+    },
+    { times: 1 },
+  );
+
+  const question = "What is RELY?";
+  const composer = page.locator("#question");
+  const sendButton = page.getByRole("button", {
+    name: "Send question",
+    exact: true,
+  });
+  await composer.fill(question);
+  await sendButton.click();
+  try {
+    await expect(
+      page.getByRole("log").getByText(question, { exact: true }),
+    ).toBeVisible();
+    expect(savedRoles).toEqual([]);
+  } finally {
+    failAnswer();
+  }
+  await expect(page.getByRole("alert")).toHaveText("Please try again shortly.");
+  await expect(composer).toHaveValue(question);
+  const history = await page.request.get("/api/chats");
+  expect((await history.json()).chats).toHaveLength(0);
+
+  await sendButton.click();
+  await expect(
+    page.getByRole("region", { name: "Saved chats" })
+      .getByRole("button", { name: question, exact: true }),
+  ).toBeVisible();
+  expect(savedRoles).toEqual([["user", "assistant"]]);
+});
+
 test("failed history saves are visible and can be retried", async ({
   page,
 }) => {

@@ -24,6 +24,8 @@ import {
   Minus,
   UserRound,
   Trash2,
+  Eye,
+  EyeOff,
 } from "lucide-react";
 import { copy, services, type Lang, type Topic } from "./data";
 import { useSpeech } from "./useSpeech";
@@ -102,6 +104,7 @@ export default function App() {
   const [deleteError, setDeleteError] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [register, setRegister] = useState(false);
   const [authBusy, setAuthBusy] = useState(false);
   const [authError, setAuthError] = useState("");
@@ -259,6 +262,7 @@ export default function App() {
       setAccountDialog(false);
       setEmail("");
       setPassword("");
+              setShowPassword(false);
       setSaveError("");
       const saved = await api<{ chats: SavedChat[] }>("/chats");
       setHistory((h) =>
@@ -514,11 +518,11 @@ export default function App() {
               <button
                 className="nav-service"
                 key={t}
-                disabled={busy}
+                disabled={busy || t === "reconnect"}
                 onClick={() => send(question(t))}
               >
                 {t === "rely" ? <Car size={19} /> : <Users size={19} />}
-                <span>{services[t].name}</span>
+                <span>{services[t].name}{t === "reconnect" && <small className="coming-soon">{lang === "en" ? "Information coming soon" : "ข้อมูลเร็ว ๆ นี้"}</small>}</span>
                 <ArrowUpRight size={16} />
               </button>
             ))}
@@ -573,12 +577,7 @@ export default function App() {
                       ? "Chat freely. Sign in to keep your conversations."
                       : "สนทนาได้ฟรี เข้าสู่ระบบเพื่อบันทึกประวัติ"}
                   </p>
-                  <button
-                    className="secondary full"
-                    onClick={() => setAccountDialog(true)}
-                  >
-                    {lang === "en" ? "Sign in to save" : "เข้าสู่ระบบเพื่อบันทึก"}
-                  </button>
+
                 </>
               )}
             </section>
@@ -614,6 +613,7 @@ export default function App() {
                 {(["rely", "reconnect"] as Topic[]).map((t) => (
                   <button
                     className={`service-card ${t}`}
+                    disabled={t === "reconnect"}
                     key={t}
                     onClick={() => send(question(t))}
                   >
@@ -634,7 +634,7 @@ export default function App() {
                       <p>{services[t].description[lang]}</p>
                     </div>
                     <div className="card-bottom">
-                      {lang === "en" ? "Explore service" : "ดูข้อมูลบริการ"}
+                      {t === "reconnect" ? (lang === "en" ? "Information coming soon" : "ข้อมูลเร็ว ๆ นี้") : (lang === "en" ? "Explore service" : "ดูข้อมูลบริการ")}
                       <ArrowUpRight size={16} />
                     </div>
                   </button>
@@ -650,10 +650,7 @@ export default function App() {
                   {question("rely")}
                   <Plus size={14} />
                 </button>
-                <button onClick={() => send(question("reconnect"))}>
-                  {question("reconnect")}
-                  <Plus size={14} />
-                </button>
+                {[lang === "en" ? "How can caregivers help?" : "ผู้ดูแลช่วยอะไรได้บ้าง?", lang === "en" ? "How do I book RELY?" : "จอง RELY อย่างไร?"].map(q => <button key={q} onClick={() => send(q)}>{q}<Plus size={14} /></button>)}
               </div>
             </>
           ) : (
@@ -930,6 +927,7 @@ export default function App() {
             if (!authBusy) {
               setAccountDialog(false);
               setPassword("");
+              setShowPassword(false);
               setAuthError("");
             }
           }}
@@ -1009,20 +1007,21 @@ export default function App() {
               <input
                 className="account-input"
                 id="account-password"
-                type="password"
+                type={showPassword ? "text" : "password"}
                 autoComplete={register ? "new-password" : "current-password"}
-                minLength={12}
+                minLength={register ? 12 : undefined}
                 maxLength={128}
                 required
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 disabled={authBusy}
               />
-              <p className="muted">
-                {lang === "en"
-                  ? "Use 12–128 characters. Your current conversation will be saved after sign-in."
-                  : "ใช้รหัสผ่าน 12–128 ตัวอักษร การสนทนาปัจจุบันจะถูกบันทึกหลังเข้าสู่ระบบ"}
-              </p>
+              <button type="button" className="password-toggle" aria-pressed={showPassword} onClick={() => setShowPassword(v => !v)}>
+                {showPassword ? <EyeOff size={18}/> : <Eye size={18}/>}
+                {showPassword ? (lang === "en" ? "Hide password" : "ซ่อนรหัสผ่าน") : (lang === "en" ? "Show password" : "แสดงรหัสผ่าน")}
+              </button>
+              {register && <p className="muted">{lang === "en" ? "Use 12–128 characters." : "ใช้รหัสผ่าน 12–128 ตัวอักษร"}</p>}
+              <p className="muted">{lang === "en" ? "Your current conversation will be saved after sign-in." : "การสนทนาปัจจุบันจะถูกบันทึกหลังเข้าสู่ระบบ"}</p>
               <button
                 className="primary full"
                 type="submit"
@@ -1062,6 +1061,7 @@ export default function App() {
                 onClick={() => {
                   setAccountDialog(false);
                   setPassword("");
+              setShowPassword(false);
                   setAuthError("");
                 }}
               >
@@ -1140,8 +1140,9 @@ export default function App() {
           </span>
           <h2>{c.sourceTitle}</h2>
           {source.sources?.length ? source.sources.map(item => (
-            <div key={item.id}><h3>{item.title}</h3><blockquote>{item.text}</blockquote>
-              <a href={item.url} target="_blank" rel="noopener noreferrer">{item.id} · relyride.com ↗</a>
+            <div className="source-entry" key={item.id}>
+              <a className="source-link" href={item.url} target="_blank" rel="noopener noreferrer">{lang === "en" ? "RELY website" : "เว็บไซต์ RELY"} · {item.url.includes("/about") ? (lang === "en" ? "About us" : "เกี่ยวกับเรา") : item.url.includes("/contact") ? (lang === "en" ? "Contact" : "ติดต่อ") : (lang === "en" ? "Service information" : "ข้อมูลบริการ")} <ArrowUpRight size={16}/></a>
+              <details><summary>{lang === "en" ? "View approved excerpt" : "ดูข้อความที่ยืนยันแล้ว"}</summary><blockquote>{item.text}</blockquote></details>
             </div>
           )) : <p className="muted">{lang === "en" ? "This older message has no approved source attached. Ask again for current approved information." : "ข้อความเก่านี้ไม่มีแหล่งข้อมูลที่ยืนยันแนบไว้ กรุณาถามใหม่เพื่อรับข้อมูลที่ยืนยันแล้ว"}</p>}
           <button className="primary full" onClick={() => setSource(null)}>

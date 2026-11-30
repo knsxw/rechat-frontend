@@ -1432,3 +1432,71 @@ html[data-theme="dark"] .danger-button:hover {
 }
 
 .transcription-provider {display:block;margin-top:10px;font-size:12px;color:var(--muted);}
+
+/* Focused conversation layout and accessible supporting controls. */
+.chat-page { max-width: 900px; padding: 24px 32px 14px; }
+.chat-heading { padding-bottom: 14px; }
+.chat-heading .eyebrow { display: none; }
+.chat-heading h1 { font-size: 24px; margin: 0 0 6px; }
+.messages { padding: 22px 0; gap: 20px; }
+.message p { line-height: 1.65; }
+.assistant .message-content { padding: 18px; }
+.answer-label { margin-bottom: 10px; flex-wrap: wrap; }
+.answer-label > span, .feedback, .composer-footer, .save-status, .status-dot { font-size: 13px; }
+.source-button { width: fit-content; max-width: 100%; min-height: 44px; margin-top: 12px; padding: 8px 12px; font-size: 14px; }
+.feedback { margin-top: 8px; }
+.feedback button { min-width: 44px; min-height: 44px; }
+.coming-soon { display: block; font-size: 12px; line-height: 1.5; font-weight: 400; }
+.service-card:disabled { cursor: default; opacity: 1; }
+.service-card:disabled:hover { transform: none; box-shadow: none; }
+.service-card:disabled .service-arrow, .service-card:disabled .card-bottom > svg { display: none; }
+.nav-service:disabled { opacity: .75; }
+.source-entry { border-bottom: 1px solid var(--border); padding: 16px 0; }
+.source-entry:last-of-type { margin-bottom: 20px; }
+.source-link { display: inline-flex; align-items: center; gap: 8px; color: var(--green); font-size: 16px; text-underline-offset: 4px; min-height: 44px; }
+.source-entry summary { cursor: pointer; padding: 10px 0; font-size: 14px; }
+.source-entry blockquote { margin: 8px 0; }
+.password-toggle { display: inline-flex; align-items: center; gap: 8px; background: none; color: inherit; border: 0; min-height: 44px; padding: 8px 0; font-size: 14px; }
+html[data-theme="dark"] .source-link { color: #d2e58c; }
+html[data-theme="dark"] .composer-footer, html[data-theme="dark"] .save-status, html[data-theme="dark"] .feedback, html[data-theme="dark"] .answer-label > span { color: #bdcec2; }
+.welcome-page { padding-top: 32px; }
+.hero h1 { font-size: clamp(34px, 4vw, 48px); margin: 18px 0 14px; }
+.service-grid { margin: 24px auto 18px; }
+.service-card { min-height: 195px; padding: 22px; gap: 16px; }
+.suggestions { flex-wrap: wrap; }
+.suggestions button { font-size: 14px; min-height: 44px; }
+@media(max-width: 700px) {
+ .welcome-page { padding: 20px 16px 0; }
+ .hero-badge { display: none; }
+ .hero h1 { font-size: 32px; line-height: 1.15; letter-spacing: -1px; margin: 4px 0 12px; }
+ .hero > p { font-size: 15px; line-height: 1.5; }
+ .service-grid { gap: 10px; margin: 18px 0 14px; }
+ .service-card { min-height: 0; padding: 16px; gap: 10px; }
+ .service-card p { font-size: 14px; line-height: 1.5; }
+ .service-card .card-bottom { padding-top: 10px; }
+ .service-card.reconnect { display: grid; grid-template-columns: 1fr; gap: 6px; }
+ .service-card.reconnect > div:nth-child(2), .service-card.reconnect .reconnect-word > span { display: none; }
+ .service-card.reconnect .service-top { height: auto; }
+ .service-card.reconnect .reconnect-word { font-size: 20px; }
+ .service-card.reconnect .card-bottom { border: 0; padding: 0; }
+ .suggestions { gap: 6px; margin-bottom: 14px; }
+ .suggestions button { font-size: 13px; padding: 8px 10px; }
+ .suggestions > span { font-size: 13px; }
+ .chat-page { padding: 14px 12px 10px; }
+ .chat-heading { padding-bottom: 10px; }
+ .chat-heading h1 { font-size: 20px; }
+ .chat-heading p { display: none; }
+ .messages { padding: 16px 0; gap: 16px; }
+ .assistant .message-content { padding: 14px; }
+ .composer-footer { font-size: 12px; line-height: 1.5; }
+ .save-status { font-size: 13px; }
+ .composer textarea::placeholder { font-size: 14px; }
+ .top-actions { gap: 4px; }
+}
+@media(max-width: 700px) {
+ .service-card.rely .card-bottom { display: none; }
+ .service-card.rely p { display: none; }
+ .service-card.rely { padding: 14px 16px; }
+ .service-card.reconnect { padding: 12px 16px; }
+ .hero > p { max-width: 330px; }
+}

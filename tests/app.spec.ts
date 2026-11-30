@@ -15,7 +15,7 @@ test("approved service answers, source, feedback and reset", async ({ page }) =>
   ).toBeVisible();
   await page.getByRole("button", { name: "RELY · View source" }).click();
   await expect(page.getByRole("dialog")).toBeVisible();
-  await expect(page.getByRole("link", {name:"RELY-01 · relyride.com ↗"})).toHaveAttribute("href", "https://relyride.com/");
+  await expect(page.getByRole("link", {name:"RELY website · Service information"})).toHaveAttribute("href", "https://relyride.com/");
   await page.getByRole("button", { name: "Back to conversation" }).click();
   await page.getByRole("button", { name: "Helpful", exact: true }).click();
   await expect(
@@ -657,4 +657,27 @@ test("cancelling pending microphone permission releases a late stream without up
     .toBe(1);
   expect(uploads).toBe(0);
   await expect(page.getByRole("dialog")).toHaveCount(0);
+});
+
+
+test("welcome uses available suggestions and keeps ReConnect disabled", async ({page}) => {
+ await page.setViewportSize({width:390,height:844});
+ await page.goto("/");
+ await expect(page.getByRole("button",{name:/ReConnect.*Information coming soon/})).toBeDisabled();
+ await expect(page.getByRole("button",{name:"What is ReConnect?",exact:true})).toHaveCount(0);
+ await expect(page.getByRole("button",{name:"How can caregivers help?",exact:true})).toBeVisible();
+ await expect(page.getByRole("button",{name:"How do I book RELY?",exact:true})).toBeVisible();
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+});
+
+test("sign-in password visibility and registration guidance", async ({page}) => {
+ await page.goto("/");await page.getByRole("button",{name:"Sign in",exact:true}).click();
+ await expect(page.getByText("Use 12–128 characters.",{exact:true})).toHaveCount(0);
+ await page.getByLabel("Password",{exact:true}).fill("private-test-only");
+ await page.getByRole("button",{name:"Show password",exact:true}).click();
+ await expect(page.getByLabel("Password",{exact:true})).toHaveAttribute("type","text");
+ await page.getByRole("button",{name:"Hide password",exact:true}).click();
+ await expect(page.getByLabel("Password",{exact:true})).toHaveAttribute("type","password");
+ await page.getByRole("button",{name:"New here? Create an account",exact:true}).click();
+ await expect(page.getByText("Use 12–128 characters.",{exact:true})).toBeVisible();
 });

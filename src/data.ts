@@ -1,6 +1,7 @@
 export type Lang = "en" | "th";
-export type Topic = "rely" | "reconnect";
+export type Topic = "rely" | "reconnect" | "government";
 export const services = {
+  government: { name: "Thai elder support", en: "Government support", th: "สวัสดิการภาครัฐ", description: { en: "Verified public information for caretakers.", th: "ข้อมูลภาครัฐที่ตรวจสอบแล้วสำหรับผู้ดูแล" } },
   rely: {
     name: "RELY",
     en: "Transportation & care",

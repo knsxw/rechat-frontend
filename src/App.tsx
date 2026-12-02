@@ -30,7 +30,7 @@ import {
 import { copy, services, type Lang, type Topic } from "./data";
 import { useSpeech } from "./useSpeech";
 import { api } from "./api";
-type AnswerSource = { id: string; title: string; url: string; text: string };
+type AnswerSource = { id: string; title: string; url: string; text: string; reviewedAt?: string; expiresAt?: string };
 type Message = {
   id: number;
   role: "user" | "assistant";
@@ -98,6 +98,7 @@ type SavedChat = {
 };
 export default function App() {
   const [account, setAccount] = useState("");
+  const [accountRole, setAccountRole] = useState<"normal" | "caretaker">("normal");
   const [sessionReady, setSessionReady] = useState(false);
   const [accountDialog, setAccountDialog] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<SavedChat | null>(null);
@@ -179,7 +180,7 @@ export default function App() {
     const controller = new AbortController();
     (async () => {
       try {
-        const result = await api<{ user: { email: string } | null }>(
+        const result = await api<{ user: { email: string; role: "normal" | "caretaker" } | null }>(
           "/auth/me",
           { signal: controller.signal },
         );
@@ -191,6 +192,7 @@ export default function App() {
           if (controller.signal.aborted) return;
           accountRef.current = result.user.email;
           setAccount(result.user.email);
+          setAccountRole(result.user.role || "normal");
           setHistory(saved.chats);
           saved.chats.forEach((chat) =>
             revisions.current.set(chat.id, chat.revision),
@@ -253,12 +255,13 @@ export default function App() {
     setAuthBusy(true);
     setAuthError("");
     try {
-      const result = await api<{ user: { email: string } }>(
+      const result = await api<{ user: { email: string; role: "normal" | "caretaker" } }>(
         register ? "/auth/register" : "/auth/login",
         { method: "POST", body: JSON.stringify({ email, password }) },
       );
       accountRef.current = result.user.email;
       setAccount(result.user.email);
+          setAccountRole(result.user.role || "normal");
       setAccountDialog(false);
       setEmail("");
       setPassword("");
@@ -295,6 +298,7 @@ export default function App() {
       await api<void>("/auth/logout", { method: "POST" });
       accountRef.current = "";
       setAccount("");
+      setAccountRole("normal");
       setHistory([]);
       revisions.current.clear();
       savedSnapshots.current.clear();
@@ -606,7 +610,8 @@ export default function App() {
                   <br />
                   <span>{c.title2}</span>
                 </h1>
-                <p>{c.intro}</p>
+                <p>{accountRole === "caretaker" ? (lang === "en" ? "Ask about RE services and Thai government support for elders." : "สอบถามบริการ RE และสวัสดิการภาครัฐสำหรับผู้สูงอายุ") : c.intro}</p>
+                {accountRole === "caretaker" && <button className="secondary" style={{ display: "block", margin: "0 auto 24px" }} onClick={() => void send(lang === "en" ? "What are the elderly allowance rates?" : "เบี้ยยังชีพผู้สูงอายุได้รับเดือนละเท่าไร?")}>{lang === "en" ? "Elderly allowance information" : "ข้อมูลเบี้ยยังชีพผู้สูงอายุ"}</button>}
               </section>
               <div className="service-grid">
                 {(["rely", "reconnect"] as Topic[]).map((t) => (
@@ -850,7 +855,7 @@ export default function App() {
             <div className="composer-footer">
               <span>
                 <ShieldCheck size={13} />
-                {c.note}
+                {accountRole === "caretaker" ? (lang === "en" ? "Answers use approved RE information and reviewed official elder-support sources. Questions are sent to OpenAI. Please avoid sharing personal details." : "คำตอบใช้ข้อมูล RE ที่อนุมัติและแหล่งข้อมูลภาครัฐที่ตรวจสอบแล้ว คำถามส่งไปยัง OpenAI กรุณาหลีกเลี่ยงข้อมูลส่วนบุคคล") : c.note}
               </span>
               <span className="character-count">{draft.length}/2000</span>
             </div>
@@ -948,6 +953,7 @@ export default function App() {
                   ? "Welcome back"
                   : "ยินดีต้อนรับกลับ"}
           </h2>
+          <p className="muted">{account ? (lang === "en" ? `Role: ${accountRole === "caretaker" ? "Caretaker" : "Normal"}` : `บทบาท: ${accountRole === "caretaker" ? "ผู้ดูแล" : "ทั่วไป"}`) : (lang === "en" ? "New accounts start as Normal. Caretaker access is assigned by the administrator." : "บัญชีใหม่เป็นผู้ใช้ทั่วไป สิทธิผู้ดูแลกำหนดโดยผู้ดูแลระบบ")}</p>
           <p className="muted">
             {lang === "en"
               ? "Chat for free. Sign in to save your conversations and return to them on another device."
@@ -1140,7 +1146,8 @@ export default function App() {
           <h2>{c.sourceTitle}</h2>
           {source.sources?.length ? source.sources.map(item => (
             <div className="source-entry" key={item.id}>
-              <a className="source-link" href={item.url} target="_blank" rel="noopener noreferrer">{lang === "en" ? "RELY website" : "เว็บไซต์ RELY"} · {item.url.includes("/about") ? (lang === "en" ? "About us" : "เกี่ยวกับเรา") : item.url.includes("/contact") ? (lang === "en" ? "Contact" : "ติดต่อ") : (lang === "en" ? "Service information" : "ข้อมูลบริการ")} <ArrowUpRight size={16}/></a>
+              <a className="source-link" href={item.url} target="_blank" rel="noopener noreferrer">{item.id.startsWith("GOV-") ? item.title : (lang === "en" ? "RELY website" : "เว็บไซต์ RELY")} · {item.url.includes("/about") ? (lang === "en" ? "About us" : "เกี่ยวกับเรา") : item.url.includes("/contact") ? (lang === "en" ? "Contact" : "ติดต่อ") : (lang === "en" ? "Service information" : "ข้อมูลบริการ")} <ArrowUpRight size={16}/></a>
+              {item.reviewedAt && <p className="muted">{lang === "en" ? "Source reviewed" : "ตรวจสอบแหล่งข้อมูล"}: {item.reviewedAt} · {lang === "en" ? "Review due" : "ทบทวนก่อน"}: {item.expiresAt}</p>}
               <details><summary>{lang === "en" ? "View approved excerpt" : "ดูข้อความที่ยืนยันแล้ว"}</summary><blockquote>{item.text}</blockquote></details>
             </div>
           )) : <p className="muted">{lang === "en" ? "This older message has no approved source attached. Ask again for current approved information." : "ข้อความเก่านี้ไม่มีแหล่งข้อมูลที่ยืนยันแนบไว้ กรุณาถามใหม่เพื่อรับข้อมูลที่ยืนยันแล้ว"}</p>}

@@ -749,3 +749,25 @@ test("sign-in password visibility and registration guidance", async ({page}) => 
  await page.getByRole("button",{name:"New here? Create an account",exact:true}).click();
  await expect(page.getByText("Use 12–128 characters.",{exact:true})).toBeVisible();
 });
+
+test("caretaker sees government scope and dated official sources", async ({page}) => {
+ await page.route("**/api/auth/me",route=>route.fulfill({json:{user:{id:"test",email:"caretaker@example.com",role:"caretaker"}}}));
+ await page.route("**/api/chats",route=>route.fulfill({json:{chats:[]}}));
+ await page.route("**/api/chats/**",route=>route.fulfill({json:{chat:{revision:1}}}));
+ await page.route("**/api/answers",route=>route.fulfill({json:{text:"Published elderly allowance rates.",topic:"government",sources:[{id:"GOV-01",title:"Department of Older Persons",url:"https://www.dop.go.th/th/faq/view=967",text:"Published elderly allowance rates.",reviewedAt:"2026-12-02",expiresAt:"2027-03-02"}]}}));
+ await page.goto("/");
+ await expect(page.getByText("Ask about RE services and Thai government support for elders.")).toBeVisible();
+ await page.screenshot({path:"/tmp/rechat-caretaker-welcome.png",fullPage:true});
+ await page.getByRole("button",{name:"Elderly allowance information",exact:true}).click();
+ await page.getByRole("button",{name:"Thai elder support · View source"}).click();
+ await expect(page.getByRole("link",{name:/Department of Older Persons/})).toHaveAttribute("href","https://www.dop.go.th/th/faq/view=967");
+ await expect(page.getByText(/Source reviewed: 2026-12-02/)).toBeVisible();
+});
+
+test("normal account does not expose caretaker prompts", async ({page}) => {
+ await page.route("**/api/auth/me",route=>route.fulfill({json:{user:{id:"test",email:"normal@example.com",role:"normal"}}}));
+ await page.route("**/api/chats",route=>route.fulfill({json:{chats:[]}}));
+ await page.goto("/");
+ await expect(page.getByRole("button",{name:"What is RELY?",exact:true})).toBeVisible();
+ await expect(page.getByRole("button",{name:"Elderly allowance information",exact:true})).toHaveCount(0);
+});
